@@ -1,4 +1,4 @@
-# Remember when
+# Bubillion
 
 A two-person memory trivia game for couples. One of you writes the questions and ranks the answers; the other plays against the clock and scores more for the answers their partner least expected.
 
@@ -14,7 +14,7 @@ A two-person memory trivia game for couples. One of you writes the questions and
 - When the round is over you see every answer you could have given, and can copy a results row to send back:
 
 ```
-Remember when · Round 1 · 310/700 · In the drawer
+Bubillion · Round 1 · 310/700 · In the drawer
 💛🧡🧡➖💘💛🤍
 ```
 
