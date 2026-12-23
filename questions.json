@@ -1,18 +1,11 @@
 {
   "v": 1,
-  "intro": "",
-  "tries": 3,
-  "reveal": true,
-  "questions": [
-    {
-      "id": "q1",
-      "prompt": "Name a place we've eaten together",
-      "answers": []
-    },
-    {
-      "id": "q2",
-      "prompt": "Name a place we've visited",
-      "answers": []
-    }
-  ]
+  "locked": true,
+  "kdf": "PBKDF2-SHA256",
+  "cipher": "AES-256-GCM",
+  "iter": 310000,
+  "salt": "KhriKxDnQgIDAe5BztRJ1g==",
+  "iv": "g6AAvD4CVOd2znrx",
+  "hint": "",
+  "data": "OzAWE6aK+wKRrqZAkfXUV6wNmVVq92oshOX/rFYdX5FejWuq3ud8nA8EnozKH/ZwjEVAAKk6Vdc1UYwZAjww1BiuqCuaFh+dm8fw3DC20ItsJja6k/duQZDnKTsAfzlVOGOgY/oETaS0Zr+zl4F6nLiC32jhWmmGDF9NMGsMBeUZeFOFh01k/8MDDq9GjRAqN6A3YqsF9Pw2kdQR7WSWMrkChXtqGrRHfoqcFR3+2o+pCAxPJ9nYXxpJuKnoxz0BQfN8UfEa3WwQQ4uug1HHdKXYB+zAadg="
 }
