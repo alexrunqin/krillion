@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Remember when</title>
 <meta name="robots" content="noindex">
-<meta name="claude:search" content="Remember when is a two-person memory trivia game for couples. One person writes questions such as Name a place we've eaten together and ranks the accepted answers from rarest to most obvious. The other person types an answer to each question and scores more points for rarer memories. It has a question editor with drag-to-reorder answer lists and a ticket-stub look, in the style of rarity-scored trivia and newlywed quizzes.">
+<meta name="claude:search" content="Remember when is a two-person memory trivia game for couples. One person writes Name a place we've eaten together style questions and ranks the accepted answers into six scoring tiers. The other answers each prompt against a short clock and scores more for the answers their partner least expected. It has rounds of seven questions, a row of symbols to copy as results, a question editor and an optional passphrase lock, with a ticket-stub look. Similar to rarity-scored daily trivia games and newlywed quizzes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link id="app-fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Martian+Mono:wght@400;600&family=Schibsted+Grotesk:wght@400;500;700&display=swap">
 <style id="app-css">
 :root {
-  /* Layout: one 720px column. A question is a ticket stub with a tear line;
-     raspberry carries rarity, blue ink is the rubber stamp that scores it. */
+  /* Layout: one 720px column. A question is a ticket stub with a tear line that
+     doubles as the clock; raspberry marks what scores, blue ink is the rubber stamp. */
   --paper: #f4eef1;
   --card: #fffdfe;
   --ink: #26152b;
@@ -58,6 +58,7 @@
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+html.editing { scroll-padding-bottom: 130px; }
 body {
   margin: 0;
   background: var(--paper);
@@ -67,14 +68,15 @@ body {
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--stamp); outline-offset: 2px; }
-h1, h2 { text-wrap: balance; margin: 0; }
+h1, h2, h3 { text-wrap: balance; margin: 0; }
 p { margin: 0; }
+[hidden] { display: none !important; }
 
 #app { max-width: 720px; margin: 0 auto; padding: 0 16px 120px; }
 
 /* Header */
 .top {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px;
   padding: 16px 0 14px;
   --claude-color: var(--ink);
   --claude-background: transparent;
@@ -91,6 +93,8 @@ p { margin: 0; }
   font-size: 14px; font-weight: 500; color: var(--muted);
 }
 .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.mute { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--muted); }
+.mute[aria-pressed="true"] { color: var(--ink); }
 
 /* Shared controls */
 .btn {
@@ -103,9 +107,11 @@ p { margin: 0; }
 .btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); font-weight: 500; }
 .btn.ghost:hover { border-color: var(--muted); filter: none; }
 .btn.sm { padding: 7px 12px; font-size: 14px; border-radius: 10px; }
-.btn.armed { border-color: var(--accent); color: var(--accent); }
 .link { border: 0; background: none; padding: 4px 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
 .link:hover { color: var(--ink); }
+.link, .sealed, .claim, .chip { position: relative; }
+.link::after, .sealed::after, .claim::after { content: ""; position: absolute; inset: -8px -4px; }
+.link.armed { color: var(--accent); font-weight: 700; }
 .inp {
   width: 100%; min-width: 0; border: 1.5px solid var(--line); background: var(--card);
   border-radius: 10px; padding: 9px 12px; font-size: 16px; line-height: 1.3;
@@ -113,12 +119,17 @@ p { margin: 0; }
 .inp::placeholder { color: var(--muted); opacity: .75; }
 .inp:focus { outline: none; border-color: var(--stamp); box-shadow: 0 0 0 3px color-mix(in srgb, var(--stamp) 22%, transparent); }
 .inp.big { padding: 13px 14px; font-size: 18px; font-weight: 500; }
-.lab, .cap, .stub, .rank, .pts, .qnum, .kicker {
+.lab, .cap, .stub, .kicker, .qnum, .rdiv, .punch span, .tier-tag {
   font-family: var(--mono); text-transform: uppercase; letter-spacing: .1em; font-size: 11px; line-height: 1.2;
 }
 .lab { display: block; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+.kicker { color: var(--muted); font-weight: 600; }
 .hint { color: var(--muted); font-size: 14px; }
-.note { background: var(--wash); border-radius: 10px; padding: 8px 12px; font-size: 14px; margin-bottom: 14px; }
+.note.warn { box-shadow: inset 4px 0 0 var(--accent); font-weight: 500; }
+.partner { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 14px; }
+.partner .lab { margin: 0; }
+.partner code { font: 400 12px/1.4 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.note { background: var(--wash); border-radius: 10px; padding: 8px 12px; font-size: 14px; margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
 .ico { display: inline-flex; width: 16px; height: 16px; flex: none; }
 .ico svg { width: 100%; height: 100%; }
 
@@ -135,62 +146,122 @@ p { margin: 0; }
 }
 .stub::before { left: -10px; clip-path: inset(0 0 0 50%); }
 .stub::after { right: -10px; clip-path: inset(0 50% 0 0); }
-.ticket-body { padding: 28px 24px 26px; display: flex; flex-direction: column; gap: 20px; }
-.prompt { font: 800 clamp(30px, 7vw, 44px)/1.04 var(--display); font-stretch: 80%; letter-spacing: -.02em; }
-.prompt.small { font-size: clamp(20px, 4.5vw, 24px); color: var(--muted); }
+.ticket-body { padding: 26px 24px 26px; display: flex; flex-direction: column; gap: 18px; }
+.prompt { font: 800 clamp(28px, 7vw, 44px)/1.04 var(--display); font-stretch: 80%; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.prompt.small { font-size: clamp(19px, 4.5vw, 24px); color: var(--muted); }
 .hero-title { font: 800 clamp(48px, 13vw, 84px)/.9 var(--display); font-stretch: 75%; letter-spacing: -.03em; }
 .hero-title i { font-style: normal; color: var(--accent); }
-.lede { font-size: 18px; max-width: 34em; }
+.lede { font-size: 18px; max-width: 34em; overflow-wrap: anywhere; }
 .from-note { border-left: 4px solid var(--accent); padding: 4px 0 4px 14px; font-size: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .facts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
 .facts li { border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 14px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .guess-row { display: flex; gap: 10px; }
 .guess-row .inp { flex: 1; }
+.feedback { color: var(--accent); font-weight: 500; min-height: 1.5em; overflow-wrap: anywhere; }
+.live .feedback { min-height: 3em; display: flex; align-items: flex-end; margin-bottom: -6px; }
+.guess-row.no { animation: shake .32s ease both; }
+.guess-row.no .inp { border-color: var(--accent); }
+.guess-row.ask .inp { background: var(--wash); border-color: var(--stamp); box-shadow: 0 0 0 3px color-mix(in srgb, var(--stamp) 22%, transparent); }
+@keyframes shake { 20% { transform: translateX(-7px); } 45% { transform: translateX(6px); } 70% { transform: translateX(-4px); } 100% { transform: none; } }
+.misses li.fresh { animation: pop .3s cubic-bezier(.2, .9, .3, 1.4) both; }
+#verdict.land { animation: thunkflat .35s cubic-bezier(.2, .9, .3, 1.25) both; }
+@keyframes thunkflat { from { transform: scale(1.25); opacity: 0; } to { transform: none; opacity: 1; } }
+.reveal.best .from-note { font-size: 20px; border-left-width: 6px; }
+
+/* Round strip: one stub per question */
+.strip { display: flex; gap: 5px; }
+.strip span {
+  flex: 1 1 0; min-width: 0; max-width: 64px; height: 36px; display: grid; place-items: center;
+  border: 1.5px dashed var(--line); border-radius: 7px; font-size: 17px; line-height: 1; background: var(--paper);
+}
+.strip span.done { border-style: solid; background: var(--card); }
+.strip span.cur { border: 2px solid var(--ink); }
+.strip span.fresh { animation: pop .35s cubic-bezier(.2, .9, .3, 1.4) both; }
+@keyframes pop { from { transform: scale(.4) rotate(-12deg); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Clock: the tear line is punched away as time runs */
+.timer { display: flex; flex-direction: column; gap: 8px; }
+.clock { display: flex; align-items: baseline; gap: 10px; }
+.clock .num { font: 800 44px/.9 var(--display); font-stretch: 78%; font-variant-numeric: tabular-nums; min-width: 1.2em; }
+.clock .lab { margin: 0; }
+.clock .count { margin-left: auto; color: var(--muted); font-size: 14px; }
+.clock-track { height: 6px; background: repeating-linear-gradient(90deg, var(--line) 0 10px, transparent 10px 16px); }
+.clock-line { height: 6px; width: 100%; background: repeating-linear-gradient(90deg, var(--ink) 0 10px, transparent 10px 16px); }
+.timer.lead .num { color: var(--muted); }
+.timer.hot .num { color: var(--accent); }
+.timer.hot .clock-line { background: repeating-linear-gradient(90deg, var(--accent) 0 10px, transparent 10px 16px); }
 .pips { display: inline-flex; gap: 5px; vertical-align: middle; margin-left: 6px; }
 .pips span { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); }
 .pips span.on { background: var(--accent); border-color: var(--accent); }
-.misses { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }
-.misses li { text-decoration: line-through; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; padding: 2px 9px; font-size: 14px; overflow-wrap: anywhere; }
-.feedback { color: var(--accent); font-weight: 500; min-height: 1.5em; }
+.misses { display: flex; gap: 6px; padding: 0; margin: 0; list-style: none; overflow-x: auto; scrollbar-width: none; min-height: 28px; }
+.misses::-webkit-scrollbar { display: none; }
+.misses li { flex: none; text-decoration: line-through; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; padding: 2px 9px; font-size: 14px; white-space: nowrap; }
 
-.stamp-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 26px; }
+/* Reveal: six punch holes climb to the tier, then the stamp lands */
+.punch { display: flex; gap: 6px; }
+.punch div { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.punch i { display: block; width: 24px; height: 24px; border-radius: 50%; border: 2px dashed var(--line); }
+.punch span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.punch .on i { border: 2px solid var(--stamp); background: var(--stamp); }
+.punch .on span { color: var(--ink); }
+.punch .peak.on i { border-color: var(--accent); background: var(--accent); transform: scale(1.18); }
+.stamp-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 26px; min-height: 96px; }
 .stamp {
   display: inline-flex; flex-direction: column; align-items: center; gap: 6px; flex: none;
   padding: 10px 18px 9px; border: 3px solid var(--stamp); border-radius: 12px; color: var(--stamp);
   transform: rotate(-6deg); font: 600 11px/1 var(--mono); text-transform: uppercase; letter-spacing: .12em;
-  animation: thunk .3s cubic-bezier(.2, .9, .3, 1.25) both;
 }
 .stamp b { font: 800 46px/.9 var(--display); font-stretch: 78%; letter-spacing: -.02em; }
+.stamp.t6 { color: var(--accent); border-color: var(--accent); }
 .stamp.miss { color: var(--muted); border-color: var(--muted); border-style: dashed; }
+.stamp.thunk { animation: thunk .3s cubic-bezier(.2, .9, .3, 1.25) both; }
 @keyframes thunk { from { transform: rotate(-6deg) scale(1.7); opacity: 0; } to { transform: rotate(-6deg) scale(1); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .stamp { animation: none; } }
-.verdict { font-size: 18px; flex: 1 1 220px; overflow-wrap: anywhere; }
+.verdict { font-size: 18px; flex: 1 1 220px; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 4px; }
 .verdict b { font-weight: 700; }
+.verdict .said { color: var(--muted); font-size: 15px; }
+.reveal.pre .stamp, .reveal.pre .after, .reveal.pre .late { visibility: hidden; }
+.claims { display: flex; flex-wrap: wrap; gap: 6px; }
+.claim { border: 1.5px dashed var(--muted); background: none; border-radius: 8px; padding: 4px 10px; font-size: 14px; overflow-wrap: anywhere; text-align: left; }
+.claim[aria-pressed="true"] { border-style: solid; border-color: var(--stamp); color: var(--stamp); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .stamp.thunk, .strip span.fresh, .guess-row.no, .misses li.fresh, #verdict.land { animation: none; } }
 
-.ladder { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.ladder li { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: baseline; padding: 9px 10px; border-bottom: 1px solid var(--line); }
-.ladder .rank { color: var(--muted); }
-.ladder .pts { color: var(--muted); font-variant-numeric: tabular-nums; }
-.ladder .txt { overflow-wrap: anywhere; }
-.ladder li.hit { background: var(--wash); font-weight: 700; }
-.ladder li.hit .rank, .ladder li.hit .pts { color: var(--accent); }
-
+/* Home and recap */
+.rounds { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rounds li {
+  display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center;
+  background: var(--card); border-radius: 14px; box-shadow: 0 0 0 1px var(--line); padding: 12px 14px 12px 16px;
+}
+.rounds .rname { font: 700 18px/1.2 var(--display); font-stretch: 85%; }
+.rounds .rstate { grid-column: 1; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.rounds .btn { grid-column: 2; grid-row: 1 / span 2; }
 .total { font: 800 clamp(56px, 16vw, 96px)/.9 var(--display); font-stretch: 75%; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .total small { font-size: .36em; color: var(--muted); letter-spacing: 0; }
 .recap { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .recap li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
-.recap .q { grid-column: 1 / -1; color: var(--muted); font-size: 14px; }
+.recap .q { grid-column: 1 / -1; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 .recap .a { font-weight: 700; overflow-wrap: anywhere; }
 .recap .a.none { font-weight: 400; color: var(--muted); }
-.recap .pts { color: var(--accent); align-self: center; }
+.recap .pts { color: var(--accent); align-self: center; font: 600 12px var(--mono); white-space: nowrap; }
+.recap .tried { grid-column: 1 / -1; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 .copybox { width: 100%; min-height: 120px; }
+.could { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.could h2 { font: 700 20px/1.2 var(--display); font-stretch: 85%; }
+.could details { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.could summary { cursor: pointer; font-weight: 500; overflow-wrap: anywhere; }
+.could dl { margin: 8px 0 2px; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: baseline; }
+.could dt { color: var(--muted); white-space: nowrap; }
+.could dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; overflow-wrap: anywhere; }
+.could dd .got { font-weight: 700; color: var(--accent); }
+.sealed { border: 1.5px dashed var(--stamp); background: none; color: var(--stamp); border-radius: 8px; padding: 3px 10px; font: 600 11px/1.2 var(--mono); text-transform: uppercase; letter-spacing: .08em; }
 
 /* Editor */
 .ed-intro { padding: 10px 0 18px; display: flex; flex-direction: column; gap: 8px; }
 .ed-intro h1 { font: 800 clamp(32px, 8vw, 44px)/1 var(--display); font-stretch: 78%; letter-spacing: -.02em; }
-.ed-intro p { max-width: 36em; color: var(--muted); }
+.ed-intro p { max-width: 38em; color: var(--muted); }
 .qlist { display: flex; flex-direction: column; gap: 10px; }
+.rdiv { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--muted); font-weight: 600; margin: 10px 2px 0; }
+.rdiv b { color: var(--ink); font-weight: 600; }
 .qcard { background: var(--card); border-radius: 14px; box-shadow: 0 0 0 1px var(--line); }
 .qcard.open { box-shadow: 0 0 0 1.5px var(--ink), 0 18px 36px -28px var(--shadow); }
 .qhead {
@@ -209,32 +280,48 @@ p { margin: 0; }
 .cap { color: var(--muted); padding-left: 16px; }
 .cap.top { color: var(--accent); font-weight: 600; margin-top: 6px; }
 .alist {
-  list-style: none; margin: 0; padding: 2px 0 2px 12px; display: flex; flex-direction: column; gap: 6px;
+  list-style: none; margin: 0; padding: 2px 0 2px 12px; display: flex; flex-direction: column; gap: 8px;
   border-left: 4px solid; border-image: linear-gradient(var(--accent), var(--line)) 1;
 }
-.arow { display: grid; grid-template-columns: 26px 30px 1fr 40px auto; align-items: center; gap: 6px; border-radius: 10px; }
+.arow {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) 168px auto; align-items: center; gap: 6px;
+  grid-template-areas: "grip text tier btns" ". extra extra extra"; border-radius: 10px;
+}
 .arow.dragging { background: var(--wash); box-shadow: 0 10px 24px -14px var(--shadow); }
-.grip { border: 0; background: none; padding: 8px 4px; color: var(--muted); touch-action: none; cursor: grab; border-radius: 6px; display: flex; }
+.arow .grip { grid-area: grip; }
+.arow .atext { grid-area: text; }
+.arow .tier-sel { grid-area: tier; }
+.arow .abtns { grid-area: btns; }
+.arow .extra { grid-area: extra; }
+.grip { border: 0; background: none; padding: 11px 5px; color: var(--muted); touch-action: none; cursor: grab; border-radius: 6px; display: flex; }
 .grip:hover { color: var(--ink); background: var(--wash); }
-.rank { color: var(--muted); font-variant-numeric: tabular-nums; }
-.afields { display: flex; gap: 6px; min-width: 0; }
-.afields .inp { flex: 3 1 0; }
-.afields .inp.alt { flex: 2 1 0; font-size: 14px; border-style: dashed; }
-.pts { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-.arow .pts { color: var(--accent); }
+.tier-sel { width: 100%; border: 1.5px solid var(--line); border-radius: 10px; background: var(--card); padding: 9px 6px; font-size: 14px; }
+.tier-sel.auto { border-style: dashed; color: var(--muted); }
+.extra { display: flex; gap: 6px; min-width: 0; }
+.extra .inp { font-size: 14px; border-style: dashed; flex: 1 1 0; }
+.extra .link { padding: 0; font-size: 13px; }
 .abtns { display: flex; gap: 2px; }
-.icon-btn { border: 0; background: none; padding: 7px; border-radius: 8px; color: var(--muted); display: flex; }
+.icon-btn { border: 0; background: none; padding: 11px; border-radius: 8px; color: var(--muted); display: flex; }
 .icon-btn:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
 .icon-btn:disabled { opacity: .3; cursor: default; }
 .add-row { align-self: flex-start; margin-top: 8px; }
+.mode-line { font-size: 14px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+.hints { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.hints li { background: var(--wash); border-radius: 8px; padding: 5px 10px; }
+.tryit { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tryit output { display: block; margin-top: 6px; font-size: 14px; color: var(--muted); min-height: 1.5em; overflow-wrap: anywhere; }
+.legend { margin: 6px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: auto auto 1fr; gap: 2px 12px; font-size: 14px; }
+.legend li { display: contents; }
+.legend b { font: 600 12px/1.6 var(--mono); color: var(--accent); text-align: right; }
+.legend em { font-style: normal; font-weight: 700; white-space: nowrap; }
+.legend span { color: var(--muted); }
 .qfoot { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .qfoot .link:disabled { opacity: .35; cursor: default; text-decoration: none; }
 .qfoot .danger { margin-left: auto; }
-.link.armed { color: var(--accent); font-weight: 700; }
 
 .addq { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { border: 1px dashed var(--muted); background: none; border-radius: 999px; padding: 5px 12px; font-size: 14px; color: var(--ink); }
+.chip { border: 1px dashed var(--muted); background: none; border-radius: 999px; padding: 5px 12px; font-size: 14px; color: var(--ink); text-align: left; }
 .chip:hover { border-style: solid; background: var(--card); }
 
 .settings { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 14px; }
@@ -244,17 +331,6 @@ p { margin: 0; }
 .set-grid select { width: auto; }
 .check { display: flex; gap: 10px; align-items: flex-start; }
 .check input { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--accent); }
-
-.savebar {
-  position: sticky; bottom: 12px; margin-top: 28px; z-index: 5;
-  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px;
-  background: var(--ink); color: var(--paper); border-radius: 14px; padding: 10px 10px 10px 18px;
-  box-shadow: 0 16px 32px -18px var(--shadow);
-}
-.savebar .status { flex: 1 1 160px; font-size: 14px; font-weight: 500; }
-.savebar .link { color: var(--paper); opacity: .75; }
-.savebar .link:hover { opacity: 1; color: var(--paper); }
-.savebar .btn:disabled { background: transparent; color: var(--paper); border-color: color-mix(in srgb, var(--paper) 35%, transparent); opacity: .6; }
 
 .lockbox { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 16px; display: flex; flex-direction: column; gap: 14px; }
 .lockbox h2 { font: 700 20px/1.2 var(--display); font-stretch: 85%; }
@@ -266,27 +342,50 @@ p { margin: 0; }
 .pub .link { align-self: flex-start; }
 .pub .copybox { margin-top: 8px; font: 400 12px/1.4 var(--mono); }
 
+.savebar {
+  position: sticky; bottom: 12px; margin-top: 28px; z-index: 5;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px;
+  background: var(--ink); color: var(--paper); border-radius: 14px; padding: 10px 10px 10px 18px;
+  box-shadow: 0 16px 32px -18px var(--shadow);
+}
+.savebar .status { flex: 1 1 160px; font-size: 14px; font-weight: 500; }
+.savebar :focus-visible { outline-color: var(--paper); }
+.savebar .link { color: var(--paper); opacity: .75; }
+.savebar .link:hover { opacity: 1; color: var(--paper); }
+.savebar .btn:disabled { background: transparent; color: var(--paper); border-color: color-mix(in srgb, var(--paper) 35%, transparent); opacity: .6; }
+
 @media (max-width: 560px) {
-  .ticket-body { padding: 24px 18px 22px; }
+  .ticket-body { padding: 20px 18px 22px; gap: 14px; }
   .stub { padding-left: 18px; padding-right: 18px; }
-  .guess-row { flex-direction: column; }
-  .arow { grid-template-columns: 26px 26px 1fr auto; align-items: start; }
-  .arow .grip, .arow .rank { margin-top: 6px; }
-  .arow .rank { padding-top: 6px; }
-  .afields { flex-direction: column; }
-  .afields .inp { flex: none; }
-  .arow .pts { grid-column: 4; grid-row: 1; padding-top: 12px; min-width: 30px; }
-  .abtns { grid-column: 4; grid-row: 1; margin-top: 40px; justify-content: flex-end; }
-  .abtns .mv { display: none; }
+  .in-question .top { display: none; }
+  .in-question #app { padding-top: 10px; }
+  .live .ticket-body { gap: 10px; padding-top: 14px; }
+  .live .stub { padding-top: 11px; padding-bottom: 10px; }
+  .live .strip span { height: 24px; font-size: 13px; }
+  .live .prompt { font-size: clamp(21px, 6vw, 30px); }
+  .live .clock .num { font-size: 32px; }
+  .live .feedback { font-size: 15px; }
+  .extra .inp, .tier-sel, .copybox, .pub .copybox { font-size: 16px; }
+  .abtns { gap: 0; }
+  .icon-btn { padding: 9px; }
+  .savebar { padding: 8px 8px 8px 14px; }
+  .savebar .status { flex-basis: 120px; font-size: 13px; }
+  .arow { grid-template-columns: 26px minmax(0, 1fr) auto; grid-template-areas: "grip text text" "tier tier btns" ". extra extra"; }
+  .extra { flex-direction: column; }
+  .extra .inp { flex: none; }
   .qhead { grid-template-columns: auto 1fr auto; }
-  .qmeta { grid-column: 2; grid-row: 2; }
+  .qmeta { grid-column: 2; grid-row: 2; white-space: normal; }
   .qhead .ico { grid-column: 3; grid-row: 1 / span 2; }
+  .legend { grid-template-columns: auto 1fr; }
+  .legend span { grid-column: 2; margin-bottom: 4px; }
+  .rounds li { grid-template-columns: 1fr; }
+  .rounds .btn { grid-column: 1; grid-row: auto; justify-self: start; margin-top: 6px; }
 }
 </style>
 </head>
 <body>
 <div id="app"></div>
-<script type="application/json" id="game-data">{"v":1,"rev":0,"intro":"","tries":3,"reveal":true,"questions":[{"id":"q1","prompt":"Name a place we've eaten together","answers":[]},{"id":"q2","prompt":"Name a place we've visited","answers":[]}]}</script>
+<script type="application/json" id="game-data">{"v":2,"rev":0,"intro":"","hint":"","seconds":25,"reveal":true,"questions":[{"id":"q1","prompt":"Name a place we've eaten together","answers":[]},{"id":"q2","prompt":"Name a place we've visited","answers":[]}]}</script>
 <script id="app-js">
 (function () {
   'use strict';
@@ -326,53 +425,137 @@ p { margin: 0; }
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const pad = (n) => (n < 10 ? '0' : '') + n;
   const uid = () => 'i' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
+  const idKey = (t) => String(t).toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  function hashId(prefix, s) {
+    let x = 5381;
+    for (let i = 0; i < s.length; i++) x = ((x << 5) + x + s.charCodeAt(i)) >>> 0;
+    return prefix + x.toString(36);
+  }
   function store(kind) {
     return {
       get(k) { try { const v = window[kind].getItem(k); return v == null ? null : JSON.parse(v); } catch (e) { return null; } },
-      set(k, v) { try { window[kind].setItem(k, JSON.stringify(v)); } catch (e) {} },
+      set(k, v) { try { window[kind].setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
       del(k) { try { window[kind].removeItem(k); } catch (e) {} }
     };
   }
   const ls = store('localStorage'), ss = store('sessionStorage');
-  const K_PLAY = 'rw-play-v1', K_DRAFT = 'rw-draft-v1', K_UI = 'rw-ui-v1', K_AUTHOR = 'rw-author-v1', K_PASSES = 'rw-passes-v1';
-
-  /* ---------- data ---------- */
-  const DEFAULTS = { v: 1, rev: 0, intro: '', hint: '', tries: 3, reveal: true, questions: [] };
   // Two homes. As a Claude artifact the questions are embedded in this page and
   // Save republishes it. As a plain website (GitHub Pages) they come from
   // questions.json beside the page, and the editor hands that file back to commit.
   const HOSTED = !!(window.claude && window.claude.use);
+  // Every project site of one account shares an origin, so on a website the keys carry the page's folder.
+  const NS = HOSTED ? 'rw-' : 'rw:' + location.pathname.replace(/[^/]*$/, '').toLowerCase() + ':';
+  const K_PLAY = NS + 'play-v2', K_PREVIEW = NS + 'preview-v2', K_DRAFT = NS + 'draft-v1', K_UI = NS + 'ui-v1',
+    K_AUTHOR = NS + 'author-v1', K_PASSES = NS + 'passes-v1', K_SOUND = NS + 'sound-v1', K_CACHE = NS + 'cache-v1';
+  if (!HOSTED) {
+    // Keys written before they were scoped: keep the passphrases and the draft, drop the rest.
+    // (The draft only moves into a tab that is editing, so another game on this origin cannot swallow it.)
+    const moving = ['passes-v1'].concat(location.hash === '#questions' || ss.get(K_AUTHOR) === 1 ? ['draft-v1'] : []);
+    moving.forEach((k) => { const old = ls.get('rw-' + k); if (old != null && ls.get(NS + k) == null) ls.set(NS + k, old); });
+    moving.concat(['author-v1', 'play-v1', 'play-v2', 'preview-v2', 'cache-v1', 'sound-v1']).forEach((k) => ls.del('rw-' + k));
+  }
+  // Who may edit: the host decides for an artifact. On a website it is whoever opened
+  // #questions in this tab, and it ends with the tab, so the plain address is always the game.
+  const authorStore = HOSTED ? ls : ss;
+  const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  /* ---------- the six tiers ----------
+     One axis: how sure the author was that their partner would say it.
+     Level 6 surprises them most; level 1 is the first thing anyone would say. */
+  const TIERS = {
+    6: { name: 'Only us', pts: 100, sym: '\uD83D\uDC98', line: 'Nobody else on earth would get that.', help: 'The one you hope they remember. Pick one.' },
+    5: { name: 'Front row', pts: 80, sym: '\u2764\uFE0F', line: "I wasn't sure you'd remember that.", help: "They'd have to dig for it." },
+    4: { name: 'Keeper', pts: 60, sym: '\uD83E\uDDE1', line: 'You kept that one. So did I.', help: 'Might come to them.' },
+    3: { name: 'Good memory', pts: 40, sym: '\uD83D\uDC9B', line: "Nice. That one's on the list.", help: 'Probably on their shortlist.' },
+    2: { name: 'Called it', pts: 20, sym: '\uD83D\uDD2E', line: 'I had money on that one.', help: "Their go-to story. You'd have bet on it." },
+    1: { name: 'No-brainer', pts: 10, sym: '\uD83E\uDD0D', line: 'First one I wrote down.', help: "The first thing they'll say." }
+  };
+  const LEVELS = [6, 5, 4, 3, 2, 1];
+  const MISS_SYM = '\u2796';
+  const ROUND = 7, LEAD = 3000, TRIES = 3;
+  const SECONDS = [0, 15, 25, 40, 60];
+  // Where the finished stub ends up, by share of the round's maximum.
+  const VERDICTS = [[0.65, 'Framed on the wall'], [0.5, 'On the fridge'], [0.35, 'In the drawer'], [0.2, 'In a coat pocket'], [0, 'Lost in the wash']];
+  const verdictFor = (score, max) => (VERDICTS.find((v) => score / max >= v[0]) || VERDICTS[VERDICTS.length - 1])[1];
+  const validTier = (t) => (Number.isInteger(t) && t >= 1 && t <= 6 ? t : null);
+
+  /* ---------- data ---------- */
+  const DEFAULTS = { v: 2, rev: 0, intro: '', hint: '', seconds: 25, reveal: true, questions: [] };
   function adopt(raw) {
-    const d = Object.assign({}, DEFAULTS, raw && typeof raw === 'object' ? raw : {});
-    d.questions = (Array.isArray(d.questions) ? d.questions : []).filter((q) => q && typeof q === 'object').map((q, i) => {
-      const qid = String(q.id || 'q' + (i + 1));
-      return {
-        id: qid,
-        prompt: String(q.prompt || ''),
-        answers: (Array.isArray(q.answers) ? q.answers : []).map((a, k) => {
-          if (typeof a === 'string') a = { text: a };
+    raw = raw && typeof raw === 'object' ? raw : {};
+    const d = Object.assign({}, DEFAULTS, raw);
+    d.v = 2;
+    d.seconds = raw.seconds != null && raw.seconds !== '' && SECONDS.includes(+raw.seconds) ? +raw.seconds : 25;
+    d.reveal = raw.reveal !== false;
+    delete d.tries;
+    const seenQ = {};
+    const unique = (seen, id) => { let x = id, n = 2; while (seen[x]) x = id + '-' + n++; seen[x] = 1; return x; };
+    d.questions = (Array.isArray(raw.questions) ? raw.questions : []).filter((q) => q && typeof q === 'object').map((q, i) => {
+      const prompt = q.prompt == null ? '' : String(q.prompt);
+      const qid = unique(seenQ, String(q.id || hashId('q', idKey(prompt) || '#' + i)));
+      const seenA = {};
+      const answers = (Array.isArray(q.answers) ? q.answers : []).map((a, k) => {
+          if (typeof a === 'string' || typeof a === 'number') a = { text: String(a) };
           a = a && typeof a === 'object' ? a : {};
-          return { id: String(a.id || qid + 'a' + (k + 1)), text: String(a.text || ''), alts: Array.isArray(a.alts) ? a.alts.join(', ') : String(a.alts || '') };
-        })
-      };
+          const text = a.text == null ? '' : String(a.text);
+          const out = {
+            id: unique(seenA, String(a.id || hashId('a', idKey(text) || '#' + k))),
+            text: text,
+            alts: Array.isArray(a.alts) ? a.alts.join(', ') : String(a.alts || ''),
+            note: String(a.note || '')
+          };
+          const t = validTier(typeof a.tier === 'string' && a.tier.trim() ? +a.tier : a.tier);
+          if (t) out.tier = t;
+          return out;
+        });
+      // Tiers on only some answers: the rest take the nearest tier above them (else below),
+      // so one missing value never re-scores the whole question by order.
+      const isSet = (a) => a.text.trim() && a.tier;
+      if (answers.some(isSet)) answers.forEach((a, k) => {
+        if (!a.text.trim() || a.tier) return;
+        let t = 0;
+        for (let i = k - 1; i >= 0 && !t; i--) if (isSet(answers[i])) t = answers[i].tier;
+        for (let i = k + 1; i < answers.length && !t; i++) if (isSet(answers[i])) t = answers[i].tier;
+        a.tier = t;
+      });
+      return { id: qid, prompt: prompt, answers: answers };
     });
     return d;
   }
   let data;
   try { data = adopt(JSON.parse($('game-data').textContent)); }
   catch (e) { data = adopt(null); }
+  /* S.load says how questions.json arrived: 'ok', 'missing' (no file yet: a new site),
+     'local' (opened from disk), 'failed' (could not be reached) or 'unreadable' (not valid JSON).
+     A failed load must never look like "every question was deleted", and must never let the
+     editor publish over questions it could not see. */
   async function loadData() {
     if (HOSTED) return;
+    let raw = null, state = 'ok';
     try {
-      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
       const res = await fetch('questions.json', { cache: 'no-store', signal: ctl.signal });
+      const text = res.ok ? await res.text() : '';
       clearTimeout(t);
-      if (!res.ok) return;
-      const raw = await res.json();
-      if (raw && raw.locked && raw.data) { S.locked = raw; await autoUnlock(); }
-      else data = adopt(raw);
-    } catch (e) {}
+      if (res.status === 404) state = 'missing';
+      else if (!res.ok) state = 'failed';
+      else {
+        try { raw = JSON.parse(text); } catch (e) { raw = null; }
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { raw = null; state = 'unreadable'; }
+      }
+    } catch (e) { state = location.protocol === 'file:' ? 'local' : 'failed'; }
+    S.load = state;
+    if (raw) ls.set(K_CACHE, raw);
+    else if (state === 'failed' || state === 'unreadable') {
+      // play on from the last good copy; the editor stays read-only until a real load
+      raw = ls.get(K_CACHE);
+      if (raw && typeof raw === 'object') S.stale = true; else { raw = null; S.loadFailed = true; }
+    }
+    if (!raw) return;
+    if (raw.locked && raw.data) { S.locked = raw; await autoUnlock(); }
+    else data = adopt(raw);
   }
+  const loadBlocked = () => S.load === 'failed' || S.load === 'unreadable';
 
   /* ---------- passphrase lock (website only) ----------
      A locked questions.json holds the questions encrypted with AES-GCM under a key
@@ -384,7 +567,8 @@ p { margin: 0; }
   const unb64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
   // Capitals and spacing are ignored so a phone keyboard cannot lock anyone out.
   const normPass = (p) => String(p || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
-  const keys = {}, salts = {};
+  const keys = Object.create(null), salts = Object.create(null);
+  const knownPasses = () => { const v = ls.get(K_PASSES); return (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && x); };
   async function deriveKey(pass, salt, iter) {
     const id = iter + '|' + b64(salt) + '|' + pass;
     if (!keys[id]) {
@@ -408,8 +592,7 @@ p { margin: 0; }
   }
   function rememberPass(p) {
     if (!p) return;
-    const known = (ls.get(K_PASSES) || []).filter((x) => typeof x === 'string' && x !== p);
-    ls.set(K_PASSES, [p].concat(known).slice(0, 4));
+    ls.set(K_PASSES, [p].concat(knownPasses().filter((x) => x !== p)).slice(0, 4));
   }
   function setUnlocked(obj, env, pass) {
     data = adopt(obj); S.pass = pass; S.locked = null;
@@ -418,9 +601,9 @@ p { margin: 0; }
   }
   async function autoUnlock() {
     if (!canCrypt()) return;
-    const cands = (ls.get(K_PASSES) || []).filter((x) => typeof x === 'string');
+    const cands = knownPasses();
     const sd = ls.get(K_DRAFT);
-    if (sd && normPass(sd.pass) && !cands.includes(normPass(sd.pass))) cands.push(normPass(sd.pass));
+    if (sd && typeof sd === 'object' && normPass(sd.pass) && !cands.includes(normPass(sd.pass))) cands.push(normPass(sd.pass));
     for (const p of cands) {
       try { const obj = await unlockData(S.locked, p); setUnlocked(obj, S.locked, p); return; } catch (e) {}
     }
@@ -428,15 +611,16 @@ p { margin: 0; }
   function lockCard(onOpen) {
     const env = S.locked, ok = canCrypt();
     const msg = h('p', { class: 'feedback', id: 'lock-msg', role: 'status' }, ok ? '' : 'This browser cannot unlock the game here. Open the site over https.');
-    const input = h('input', { id: 'pass', class: 'inp big', type: 'text', maxlength: 100, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go' });
+    const input = h('input', { id: 'pass', class: 'inp big', type: 'text', maxlength: 100, autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go' });
     const btn = h('button', { class: 'btn', type: 'submit', disabled: !ok }, 'Unlock');
     const form = h('form', { class: 'guess', onsubmit: async (e) => {
       e.preventDefault();
       const p = normPass(input.value);
       if (!p || btn.disabled) { input.focus(); return; }
       btn.disabled = true; msg.textContent = 'Unlocking\u2026';
-      try { const obj = await unlockData(env, p); setUnlocked(obj, env, p); onOpen(); }
-      catch (err) { btn.disabled = false; msg.textContent = 'That passphrase does not open it.'; input.focus(); input.select(); }
+      try { const obj = await unlockData(env, p); setUnlocked(obj, env, p); }
+      catch (err) { btn.disabled = false; msg.textContent = 'That passphrase does not open it.'; input.focus(); input.select(); return; }
+      try { onOpen(); } catch (err) { crash(err); }
     } },
       h('label', { class: 'lab', for: 'pass' }, 'Passphrase'),
       h('div', { class: 'guess-row' }, input, btn));
@@ -446,114 +630,465 @@ p { margin: 0; }
         h('h1', { class: 'hero-title' }, 'Remember ', h('i', null, 'when')),
         h('p', { class: 'lede' }, 'This game is locked. Enter the passphrase to play.'),
         hint ? h('p', { class: 'from-note' }, 'Hint: ' + hint) : null,
-        form, msg));
+        form, msg,
+        h('p', { class: 'hint' }, 'This browser will remember the passphrase, so use your own device.')));
   }
 
   const SUGGESTIONS = [
     "Name a place we've eaten together",
     "Name a place we've visited",
-    "Name a show we've watched together",
-    "Name a song that's ours",
-    "Name a gift one of us gave the other",
+    "Name a country we've been to together",
+    "Name a city we've stayed in",
+    "Name a show we've finished together",
+    "Name a film we've seen in a cinema",
     "Name a nickname we've used for each other",
-    "Name something we've cooked together",
-    "Name a movie we've seen in a cinema"
+    "Name something we've cooked together"
   ];
 
+  const blankPlay = () => ({ rounds: [], cur: null, showing: null, open: null });
   const S = {
     view: 'play', auto: true, canEdit: false,
-    draft: null, dirty: false, saving: false, saveError: '', saved: false,
-    openQ: null, setOpen: false, pubOpen: false,
-    locked: null, pass: '', newPass: '',
-    play: { started: false, results: {}, showing: null, cur: null },
-    booting: true
+    draft: null, dirty: false, saving: false, saveError: '', saved: false, sent: [],
+    openQ: null, setOpen: false, pubOpen: false, openRows: {},
+    locked: null, pass: '', newPass: '', load: 'ok', loadFailed: false, stale: false, base: null, moved: false,
+    play: blankPlay(), animate: null
   };
 
-  const clampTries = (n) => Math.min(3, Math.max(1, n | 0 || 3));
+  /* ---------- model ---------- */
+  const filled = (q) => (q.answers || []).filter((a) => String(a.text || '').trim());
+  // A question is "ranked by order" until every filled answer carries a tier of its own.
+  const handSet = (q) => { const f = filled(q); return f.length > 0 && f.every((a) => validTier(a.tier)); };
+  // Tiers from position: first is the top tier, last is the bottom, the rest spread over 5/4/3.
+  function spread(i, n) {
+    if (i === 0) return 6;
+    if (i === n - 1) return 1;
+    return 5 - Math.floor(((i - 1) + 0.5) * 3 / (n - 2));
+  }
+  function tiersOf(q) {
+    const f = filled(q), hand = handSet(q), map = {};
+    f.forEach((a, i) => { map[a.id] = hand ? a.tier : spread(i, f.length); });
+    return map;
+  }
   function clean(d) {
     return {
-      v: 1,
+      v: 2,
       intro: String(d.intro || '').trim(),
       hint: String(d.hint || '').trim(),
-      tries: clampTries(d.tries),
+      seconds: SECONDS.includes(+d.seconds) ? +d.seconds : 25,
       reveal: d.reveal !== false,
-      questions: (d.questions || []).map((q) => ({
-        id: q.id,
-        prompt: String(q.prompt || '').trim(),
-        answers: (q.answers || [])
-          .map((a) => ({ id: a.id, text: String(a.text || '').trim(), alts: String(a.alts || '').trim() }))
-          .filter((a) => a.text || a.alts)
-      }))
+      questions: (d.questions || []).map((q) => {
+        const hand = handSet(q);
+        return {
+          id: q.id,
+          prompt: String(q.prompt || '').trim(),
+          answers: (q.answers || [])
+            .map((a) => {
+              const o = { id: a.id, text: String(a.text || '').trim(), alts: String(a.alts || '').trim(), note: String(a.note || '').trim() };
+              if (hand && o.text) o.tier = a.tier;
+              return o;
+            })
+            .filter((a) => a.text || a.alts || a.note)
+        };
+      })
     };
   }
   const ser = (d) => JSON.stringify(clean(d));
   function D() { if (!S.draft) S.draft = clone(data); return S.draft; }
   function current() { return S.canEdit && S.draft ? S.draft : data; }
-  function playable(d) {
-    return clean(d).questions
-      .map((q) => ({ id: q.id, prompt: q.prompt, answers: q.answers.filter((a) => a.text) }))
-      .filter((q) => q.prompt && q.answers.length);
+  function playableQ(q) {
+    const prompt = String(q.prompt || '').trim(), f = filled(q);
+    if (!prompt || !f.length) return null;
+    const t = tiersOf(q);
+    return { id: q.id, prompt: prompt, answers: f.map((a) => ({ id: a.id, text: a.text.trim(), alts: String(a.alts || ''), note: String(a.note || '').trim(), tier: t[a.id] })) };
   }
-  // Rarest row scores 100; the last row scores 10; rows between are spaced evenly.
-  function points(i, n) { return n <= 1 ? 100 : Math.round(100 - (90 * i) / (n - 1)); }
+  const playable = (d) => (d.questions || []).map(playableQ).filter(Boolean);
+  // Seven to a round; a leftover of one or two joins the round before it.
+  function chunk(list) {
+    const out = [];
+    for (let i = 0; i < list.length; i += ROUND) out.push(list.slice(i, i + ROUND));
+    if (out.length > 1 && out[out.length - 1].length <= 2) out[out.length - 2].push(...out.pop());
+    return out;
+  }
 
   /* ---------- matching ---------- */
-  function norm(s) {
-    const raw = String(s).toLowerCase().trim();
-    const n = raw.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ')
-      .replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim().replace(/^(the|a|an) /, '');
-    return n || raw;
+  // Fold a typed answer down to what counts: case, accents, punctuation and spacing do not.
+  function normBase(s) {
+    // variation selectors and the zero-width joiner never count
+    const raw = String(s).toLowerCase().replace(/[\ufe00-\ufe0f\u200d]|\ud83c[\udffb-\udfff]/g, '').trim(); // and skin tones
+    const fold = { '\u00df': 'ss', '\u00f8': 'o', '\u0142': 'l', '\u0111': 'd', '\u00e6': 'ae', '\u0153': 'oe', '\u0131': 'i' };
+    const n = raw.replace(/[\u00df\u00f8\u0142\u0111\u00e6\u0153\u0131]/g, (c) => fold[c]).normalize('NFKD')
+      .replace(/[\u0300-\u036f\u0591-\u05c7\u064b-\u065f\u0670]/g, '').normalize('NFC')
+      .replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+      .replace(/(\p{N}),(?=\p{N}{3}(?!\p{N}))/gu, '$1')            // 10,000 is 10000
+      .replace(/(\p{N})[.,:](?=\p{N})/gu, '$1 ')                   // 3.5, 7:30 keep their break
+      .replace(/([\p{L}\p{N}])\+(?=\+|\s|$)/gu, '$1 plus').replace(/([\p{L}\p{N}])-(?=\s|$)/gu, '$1 minus')   // B+ is not B-
+      .replace(/&/g, ' and ').replace(/[-\u2010-\u2015\/\u2044]/g, ' ')   // U+2044 is what NFKD makes of the slash in a vulgar fraction
+      .replace(/[^\p{L}\p{N}\p{M}\s]/gu, '').replace(/\s+/g, ' ').trim();
+    return /[\p{L}\p{N}]/u.test(n) ? n : raw.replace(/\s+/g, ' ');   // marks alone are not an answer
   }
+  function norm(s) { return normBase(s).replace(/^(the|a|an) (?=.)/, '').replace(/^\u0627\u0644(?=\p{L}{2})/u, ''); }
+  const squash = (t) => t.replace(/(\p{N}) (?=\p{N})/gu, '$1\u0001').replace(/ /g, '');
+  // Edit distance where swapping two neighbouring letters counts as one slip.
   function lev(a, b) {
     if (Math.abs(a.length - b.length) > 2) return 9;
-    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    let pp = null, prev = Array.from({ length: b.length + 1 }, (_, i) => i);
     for (let i = 1; i <= a.length; i++) {
       const cur = [i];
       for (let j = 1; j <= b.length; j++) {
         cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (pp && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], pp[j - 2] + 1);
       }
-      prev = cur;
+      pp = prev; prev = cur;
     }
     return prev[b.length];
   }
+  const STOP = new Set(('the and for with that this from into over near your their our ours his her its was were have had been went got one two time when where what ' +
+    'which who place thing something someone name named called together both just very really some any you not are but all can out did has now how new day get too ' +
+    'yes she him they them there then than off our let lets think maybe know dont idk ' +
+    'thats whats plus minus ' +
+    'los las una del con por para der die das dem ein eine und mit bei von zum zur les une des aux chez dans avec \u092e\u0947\u0902').split(' '));
+  // one key for hike/hikes/hiking, kiss/kisses/kissing, swim/swimming, party/parties
+  const CVC = /^[^aeiou]*[aeiouy][^aeiouswxy]$/;   // hik, dat, win: a short stem that takes its e back
+  const stem = (w0) => {
+    let s = w0.replace(/^\u0627\u0644(?=\p{L}{2})/u, '');
+    if (s.length > 4) s = s.replace(/ie[sd]$/, 'y');                              // parties, fried
+    if (s.length > 3) s = s.replace(/([^s])s$/, '$1');                            // hikes, games; not kiss
+    const t = /eed$/.test(s) ? s : s.replace(/(?:ing|ed)$/, '');
+    if (t !== s && t.length >= 3 && /[aeiouy]/.test(t)) {
+      const u = t.replace(/([^aeiouls])\1$/, '$1').replace(/^(.{2,}[^aeiou]e)ll$/, '$1l');                              // swimm, shopp; not kiss, call
+      s = u === t && CVC.test(t) ? t + 'e' : u;                                   // hik -> hike
+    }
+    if (s.length > 3 && /e$/.test(s) && !CVC.test(s.slice(0, -1))) s = s.slice(0, -1);   // dance, noodle, movie; not hike, wine
+    if (s.length > 3) s = s.replace(/y$/, 'i');
+    return s;
+  };
+  // two-character words count when they carry something (tv, u2, 5k, la, 남산)
+  const wordy = (w) => w.length >= 3 || /^(?:[a-z]\d|\d[a-z]|[b-df-hj-np-tv-xz]{2}|\p{Script=Hangul}{2})$/u.test(w);
+  // ("b and b", as B&B has become by now, is one word: bnb)
+  const words = (normed) => normed.replace(/(^| )(\p{L}) (?:and|n) (\p{L})(?=s? |s?$)/gu, '$1$2n$3').split(' ').filter((w) => wordy(w) && !STOP.has(w)).map(stem);
+  const digits = (t) => t.replace(/\D/g, '');
+  const nums = (t) => t.match(/\d+/g) || [];
+  const NOSPACE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Hangul}]/u;
+  const jamo = (t) => (/\p{Script=Hangul}/u.test(t) ? t.normalize('NFD') : t);   // a Hangul slip is one letter, not one block
+  function formsOf(a) {
+    return [a.text].concat(String(a.alts || '').split(/[,;\uFF0C\u3001\u060C\u061B]/)).map((t) => String(t).trim()).filter(Boolean)
+      .flatMap((t) => { const u = t.normalize('NFC').replace(/\u00e4/gi, 'ae').replace(/\u00f6/gi, 'oe').replace(/\u00fc/gi, 'ue'); return u === t.normalize('NFC') ? [t] : [t, u]; })
+      .map((t) => { const b = normBase(t); return { n: norm(t), q: squash(b) }; }).filter((f) => f.n);
+  }
+  /* Returns { kind, idx }.
+     exact: locks at once.
+     near:  asked back as "Did you mean ...?" and never locks by itself.
+     vague: fits more than one answer; the player is asked to say more.
+     none:  not on the list.
+     When two rows fit equally well, the higher tier wins, in the player's favour. */
   function matchAnswer(q, guess) {
-    const g = norm(guess);
-    if (!g) return -1;
-    const forms = q.answers.map((a) => [a.text].concat(String(a.alts || '').split(/[,;\uFF0C\u3001]/)).map(norm).filter(Boolean));
-    for (let i = 0; i < forms.length; i++) if (forms[i].includes(g)) return i;
-    const slack = g.length >= 9 ? 2 : g.length >= 5 ? 1 : 0;
-    if (!slack) return -1;
-    let best = -1, bestD = slack + 1;
-    forms.forEach((fs, i) => fs.forEach((f) => { const d = lev(g, f); if (d < bestD) { bestD = d; best = i; } }));
-    return best;
+    const g = norm(guess), gq = squash(normBase(guess));
+    if (!g) return { kind: 'none' };
+    const F = q.answers.map(formsOf);
+    const better = (i, best) => best < 0 || q.answers[i].tier > q.answers[best].tier;
+    let best = -1;
+    // the row typed as written comes before a row that only matches with the spaces taken out
+    F.forEach((fs, i) => { if (fs.some((f) => f.n === g) && better(i, best)) best = i; });
+    if (best < 0) F.forEach((fs, i) => { if (fs.some((f) => f.q === gq) && better(i, best)) best = i; });
+    if (best >= 0) return { kind: 'exact', idx: best };
+
+    // A slip of the keyboard: one edit for four letters and up, two for nine and up. Numbers must agree.
+    let bestD = 9;
+    const gj = jamo(g), gn = nums(g), lettered = /[\p{L}\p{N}]/u.test(g); // no letter slips between emoji
+    F.forEach((fs, i) => fs.forEach((f) => {
+      const fj = jamo(f.n);
+      const L = Math.max(gj.length, fj.length), slack = L >= 9 ? 2 : L >= 4 ? 1 : 0;
+      if (!lettered || !slack || digits(g) !== digits(f.n) || (gn.length === nums(f.n).length && gn.join() !== nums(f.n).join())) return;
+      const d = lev(gj, fj);
+      if (d <= slack && (d < bestD || (d === bestD && better(i, best)))) { bestD = d; best = i; }
+    }));
+    const typo = best >= 0 ? { kind: 'near', idx: best } : null;   // kept while the word step looks for a row that has the guess as its own words
+
+    if (!typo && gq.length >= 2 && NOSPACE.test(gq)) {
+      const pq = squash(normBase(q.prompt));   // a piece of the prompt is not a piece of the answer
+      const hits = [];
+      F.forEach((fs, i) => { if (fs.some((f) => f.q.length >= 2 && ((f.q.includes(gq) && !pq.includes(gq)) || gq.includes(f.q)))) hits.push(i); });
+      if (hits.length === 1) return { kind: 'near', idx: hits[0] };
+      if (hits.length > 1) return { kind: 'vague' };
+    }
+    // A memory rarely has one official name: "ramen place" should find "Ichiran ramen".
+    // Rows are ranked by how many distinctive words they share with the guess; a tie goes
+    // to the row whose own words are all in the guess, and otherwise the guess is too vague.
+    const miss = typo || { kind: 'none' };
+    const inPrompt = new Set(words(norm(q.prompt)));
+    const gw = new Set(words(g).filter((w) => !inPrompt.has(w)));
+    if (!gw.size) return miss;
+    let top = 0, rows = [];
+    F.forEach((fs, i) => {
+      let score = 0, whole = false;
+      fs.forEach((f) => {
+        const aw = new Set(words(f.n)); if (!aw.size) return;
+        let n = 0; aw.forEach((w) => { if (gw.has(w)) n++; });
+        if (n > score || (n === score && n === aw.size)) { whole = n === aw.size; score = n; }
+      });
+      if (!score) return;
+      if (score > top) { top = score; rows = []; }
+      if (score === top) rows.push({ i: i, whole: whole });
+    });
+    if (!rows.length) { // "spiderman" for "Spider-Man: No Way Home", "disney land" for "Disneyland Paris"
+      const hits = [];
+      if (!typo && gq.length >= 5) F.forEach((fs, i) => { if (fs.some((f) => { const t = f.n.split(' '); return t.some((w, k) => w === gq || (k && t[k - 1] + w === gq)); })) hits.push(i); });
+      return hits.length === 1 ? { kind: 'near', idx: hits[0] } : hits.length ? { kind: 'vague' } : miss;
+    }
+    if (rows.length > 1) { const w = rows.filter((x) => x.whole); if (w.length === 1) rows = w; }
+    if (typo && !(rows.length === 1 && top === gw.size)) return typo;
+    return rows.length === 1 ? { kind: 'near', idx: rows[0].i } : { kind: 'vague' };
   }
 
-  /* ---------- play ---------- */
-  function savePlay() { ls.set(K_PLAY, S.play); }
-  function score(qs) { return qs.reduce((t, q) => t + ((S.play.results[q.id] || {}).pts || 0), 0); }
-  function tierLabel(r) {
-    if (!r.aid) return r.skipped ? 'Skipped' : 'Not on the list';
-    if (r.rank === 1) return 'Rarest';
-    if (r.pts >= 70) return 'Deep cut';
-    if (r.pts >= 40) return 'Good memory';
-    return 'Easy one';
+  /* ---------- sound: a few synthesised notes, off with one tap ---------- */
+  const snd = { ctx: null, on: ls.get(K_SOUND) !== 0 };
+  function tone(freq, dur, opts) {
+    if (!snd.on) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = snd.ctx || (snd.ctx = new AC());
+      if (ctx.state === 'suspended') ctx.resume();
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + ((opts && opts.at) || 0);
+      const vol = (opts && opts.vol) || 0.05;
+      o.type = (opts && opts.type) || 'sine';
+      o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t); o.stop(t + dur + 0.03);
+    } catch (e) {}
   }
-  function stubRow(left, right) { return h('div', { class: 'stub' }, h('span', null, left), h('span', null, right)); }
+  const CLIMB = [392, 440, 523.25, 587.33, 659.25, 783.99];
+  const sfx = {
+    wake() { tone(440, 0.02, { vol: 0.0002 }); },
+    tick() { tone(880, 0.05, { vol: 0.025, type: 'triangle' }); },
+    reject() { tone(160, 0.14, { vol: 0.05, type: 'triangle' }); },
+    ask() { tone(523.25, 0.09, { vol: 0.03 }); },
+    step(i) { tone(CLIMB[i], 0.16, { vol: 0.05, type: 'triangle' }); },
+    stamp(top) { tone(95, 0.2, { vol: 0.14 }); if (top) { tone(1046.5, 0.5, { vol: 0.04, at: 0.05 }); tone(1318.5, 0.6, { vol: 0.03, at: 0.14 }); } },
+    miss() { tone(196, 0.25, { vol: 0.05 }); tone(146.8, 0.35, { vol: 0.05, at: 0.18 }); }
+  };
+
+  /* ---------- play state ----------
+     Stored per browser. A round's questions are frozen when it is started, and each
+     result keeps its own copy of the prompt, answer and tier, so later edits by the
+     author never rewrite a finished round. The author's test runs use their own key. */
+  const playKey = () => (S.canEdit ? K_PREVIEW : K_PLAY);
+  let playStamp = null; // the last state this tab wrote or read, to notice another tab's writes
+  function loadPlay(src) {
+    const kept = ls.get(playKey()), p = src || kept;
+    playStamp = (kept && typeof kept === 'object' && kept.stamp) || null; // what storage really holds, not what a snapshot says
+    if (!p || typeof p !== 'object' || !Array.isArray(p.rounds)) return blankPlay();
+    const nums = new Set();
+    const rounds = p.rounds.filter((r) => r && typeof r === 'object' && r.id && Array.isArray(r.qids) && r.results && typeof r.results === 'object')
+      .map((r) => {
+        r = Object.assign({ secs: 25, attempt: 1 }, r, { retried: r.retried && typeof r.retried === 'object' ? r.retried : {} });
+        // Stored results are trusted only as far as their shape: anything odd is dropped, not rendered.
+        const results = {};
+        r.qids.forEach((id) => {
+          const x = r.results[id];
+          if (!x || typeof x !== 'object' || typeof x.outcome !== 'string') return;
+          const hit = x.outcome === 'hit';
+          if (hit && !validTier(x.tier)) return;
+          results[id] = Object.assign({}, x, {
+            prompt: String(x.prompt || ''), text: String(x.text || ''), typed: String(x.typed || ''), note: String(x.note || ''),
+            tier: hit ? x.tier : 0, pts: hit ? TIERS[x.tier].pts : 0, n: x.n | 0,
+            misses: (Array.isArray(x.misses) ? x.misses : []).map(String), claims: (Array.isArray(x.claims) ? x.claims : []).map(String)
+          });
+        });
+        r.results = results;
+        if (!(Number.isInteger(r.n) && r.n > 0) || nums.has(r.n)) { let k = 1; while (nums.has(k)) k++; r.n = k; }
+        nums.add(r.n);
+        return r;
+      });
+    const find = (x) => (x && typeof x === 'object' && rounds.find((r) => r.id === x.rid)) || null;
+    const cr = find(p.cur);
+    const cur = cr && cr.qids.includes(p.cur.qid) && !cr.results[p.cur.qid] && Array.isArray(p.cur.misses)
+      ? Object.assign({}, p.cur, { misses: p.cur.misses.map(String), draft: String(p.cur.draft || '') }) : null;
+    return { rounds: rounds, cur: cur, showing: find(p.showing) ? p.showing : null, open: rounds.some((r) => r.id === p.open) ? p.open : null };
+  }
+  // playStamp only moves when the write really landed, so blocked storage never looks like another tab.
+  function savePlay() { const st = S.play.stamp = uid(); if (ls.set(playKey(), S.play)) playStamp = st; }
+  let quiet = false; // true while drawing another tab's state: such a render must not tidy up or write
+  // The same game open in two tabs: whichever tab wrote last is the truth, and the other catches up.
+  function syncPlay() {
+    if (!$('view') || S.locked) return false; // not started yet
+    const p = ls.get(playKey());
+    if (((p && p.stamp) || null) === playStamp) return false;
+    teardownLive(); S.play = loadPlay(); S.animate = null;
+    if (S.view === 'play') { quiet = true; try { render(false, true); } finally { quiet = false; } }
+    return true;
+  }
+  let syncT = 0;
+  window.addEventListener('storage', (e) => {
+    // The passphrase was forgotten in another tab: this one locks too, and takes its clear-text draft with it.
+    if (!HOSTED && S.pass && (e.key === null || (e.key === K_PASSES && e.newValue === null))) { ls.del(K_DRAFT); location.reload(); return; }
+    if (e.key === null || e.key === playKey()) { clearTimeout(syncT); syncT = setTimeout(syncPlay, 60); }
+  });
+  const roundById = (id) => S.play.rounds.find((r) => r.id === id) || null;
+  function allRounds() {
+    const qs = playable(current()), map = {}, used = {}, list = [], taken = new Set();
+    qs.forEach((q) => { map[q.id] = q; });
+    S.play.rounds.forEach((r) => {
+      r.qids.forEach((id) => { used[id] = 1; });
+      taken.add(r.n);
+      // A started round keeps a question that has a result, or that can still be played.
+      const active = r.qids.filter((id) => r.results[id] || map[id]);
+      if (!active.length) return;
+      const answered = active.filter((id) => r.results[id]);
+      list.push({
+        r: r, n: r.n, active: active, answered: answered.length, max: active.length * 100,
+        score: answered.reduce((t, id) => t + (r.results[id].pts || 0), 0),
+        done: answered.length === active.length,
+        next: active.find((id) => !r.results[id]) || null
+      });
+    });
+    // A round keeps the number it was started under; the rest take the lowest numbers still free.
+    let k = 1;
+    chunk(qs.filter((q) => !used[q.id])).forEach((c) => {
+      const ids = c.map((q) => q.id);
+      while (taken.has(k)) k++;
+      taken.add(k);
+      list.push({ r: null, n: k, active: ids, answered: 0, max: ids.length * 100, score: 0, done: false, next: ids[0] });
+    });
+    list.sort((x, y) => x.n - y.n);
+    return { list: list, map: map };
+  }
+  const symbolOf = (x) => (x ? (x.tier ? TIERS[x.tier].sym : MISS_SYM) : '');
+  const symbolsOf = (info) => info.active.map((id) => symbolOf(info.r && info.r.results[id]));
+
+  /* The live question. Built once and patched in place, so the text field (and the
+     phone keyboard that belongs to it) survives every rejection and clock update. */
+  let live = null;
+  function teardownLive() {
+    if (!live) return;
+    live.done = true;
+    clearInterval(live.int);
+    live = null;
+  }
+  function beginRound(info) {
+    let r = info.r;
+    if (!r) {
+      r = { id: uid(), n: info.n, qids: info.active.slice(), secs: SECONDS.includes(+current().seconds) ? +current().seconds : 25, startedAt: Date.now(), results: {}, retried: {}, attempt: 1 };
+      S.play.rounds.push(r);
+    }
+    beginQuestion(r, info.next);
+  }
+  // Always called straight from a tap, so the field can take focus and the keyboard opens.
+  function beginQuestion(r, qid, carried) {
+    const now = Date.now(), secs = r.secs | 0, lead = secs ? LEAD : 0;
+    S.play.cur = { rid: r.id, qid: qid, secs: secs, shownAt: now, liveAt: now + lead, deadline: secs ? now + lead + secs * 1000 : 0, draft: '', misses: carried || [], left: TRIES };
+    S.play.showing = null; S.play.open = null;
+    savePlay();
+    sfx.wake();
+    render(true, true);
+  }
+  function resultBase(r, q, typed) {
+    const c = S.play.cur;
+    const misses = c && c.qid === q.id ? c.misses.slice() : [];
+    return { prompt: q.prompt, typed: typed || '', misses: misses, n: q.answers.length, again: !!r.retried[q.id] };
+  }
+  function closeQuestion(r, qid) {
+    S.play.cur = null;
+    S.play.showing = { rid: r.id, qid: qid };
+    const map = allRounds().map;
+    const active = r.qids.filter((id) => r.results[id] || map[id]);
+    if (active.every((id) => r.results[id])) {
+      r.doneAt = Date.now();
+      // The first finished go is the score of record; replays never replace it.
+      if (!r.first) r.first = { score: active.reduce((t, id) => t + (r.results[id].pts || 0), 0), max: active.length * 100, symbols: active.map((id) => symbolOf(r.results[id])).join('') };
+    }
+    savePlay();
+  }
+  function resolveHit(r, q, idx, typed, auto) {
+    if (r.results[q.id]) { S.play.cur = null; savePlay(); return; }
+    const a = q.answers[idx];
+    r.results[q.id] = Object.assign(resultBase(r, q, typed), { outcome: 'hit', text: a.text, aid: a.id, tier: a.tier, pts: TIERS[a.tier].pts, note: a.note || '', auto: !!auto });
+    closeQuestion(r, q.id);
+  }
+  function resolveMiss(r, q, outcome, typed) {
+    if (r.results[q.id]) { S.play.cur = null; savePlay(); return; }
+    const res = Object.assign(resultBase(r, q, typed), { outcome: outcome, text: '', aid: null, tier: 0, pts: 0, claims: [] });
+    if (typed && !res.misses.some((m) => norm(m) === norm(typed))) res.misses.push(typed);
+    r.results[q.id] = res;
+    closeQuestion(r, q.id);
+  }
+  /* The clock reached zero. Whatever is in the box is handed in: an answer on the list locks,
+     a near miss is asked back once more (it never locks unseen), anything else is a miss.
+     If the player was away (page hidden, asleep, closed or reloaded) they get one more go. */
+  function expire(away) {
+    const c = S.play.cur, r = c && roundById(c.rid), q = c && allRounds().map[c.qid];
+    if (!r || !q) { S.play.cur = null; savePlay(); return; }
+    const text = String(c.draft || '').trim();
+    const m = text ? matchAnswer(q, text) : { kind: 'none' };
+    if (m.kind === 'exact') { resolveHit(r, q, m.idx, text, true); return; }
+    if (m.kind === 'near') { c.pending = { aid: q.answers[m.idx].id, text: text, away: !!away }; savePlay(); return; }
+    if (away && !r.retried[q.id]) { c.away = true; savePlay(); return; }
+    resolveMiss(r, q, 'timeout', text);
+  }
+  const carriedMisses = (c) => {
+    const out = c.misses.slice(), d = String(c.draft || '').trim();
+    if (d && !out.some((m) => norm(m) === norm(d))) out.push(d);
+    return out;
+  };
+
+  const stubRow = (left, right) => h('div', { class: 'stub' }, h('span', null, left), h('span', { id: 'stub-right' }, right));
+  function strip(info, curId, freshId) {
+    const syms = symbolsOf(info);
+    return h('div', { class: 'strip', role: 'img', 'aria-label': info.answered + ' of ' + info.active.length + ' answered' },
+      info.active.map((id, i) => h('span', { class: (syms[i] ? 'done' : '') + (id === curId ? ' cur' : '') + (id === freshId ? ' fresh' : '') }, id === freshId && S.animate === id ? '' : syms[i])));
+  }
 
   function playView() {
-    const d = current(), qs = playable(d), P = S.play;
-    const wrap = h('div', { class: 'play' });
-    if (S.canEdit && S.dirty) wrap.append(h('p', { class: 'note' }, 'You are previewing unsaved changes.'));
-    if (!qs.length) { wrap.append(emptyCard()); return wrap; }
-    const shown = P.showing && qs.find((q) => q.id === P.showing);
-    if (shown && P.results[shown.id]) { wrap.append(revealCard(shown, qs)); return wrap; }
-    const next = qs.find((q) => !P.results[q.id]);
-    if (!P.started) wrap.append(startCard(qs, d));
-    else if (!next) wrap.append(doneCard(qs));
-    else wrap.append(askCard(next, qs, d));
+    const P = S.play, wrap = h('div', { class: 'play' });
+    if (S.canEdit) wrap.append(h('p', { class: 'note' },
+      h('span', null, S.dirty ? 'Preview of your unsaved changes. This is your own test run.' : 'Preview. This is your own test run; your partner has their own.'),
+      P.rounds.length ? h('button', { type: 'button', class: 'link', onclick: () => { teardownLive(); S.play = blankPlay(); savePlay(); render(true, true); } }, 'Clear my test run') : null));
+    if (S.loadFailed) { wrap.append(failCard()); return wrap; }
+    let R = allRounds();
+    if (P.cur && (!R.map[P.cur.qid] || !roundById(P.cur.rid))) {
+      // Another tab is on a question this tab has never loaded: this tab is the stale one.
+      if (quiet) { wrap.append(staleCard()); return wrap; }
+      P.cur = null; savePlay();
+    }
+    if (P.cur && P.cur.secs && P.cur.paused == null && !P.cur.away && !P.cur.pending && Date.now() >= P.cur.deadline) { expire(true); R = allRounds(); }
+    const find = (rid) => R.list.find((x) => x.r && x.r.id === rid);
+    if (P.showing) {
+      const info = find(P.showing.rid);
+      if (info && info.r.results[P.showing.qid]) { wrap.append(revealCard(info, P.showing.qid)); return wrap; }
+      P.showing = null;
+    }
+    if (P.cur) {
+      const info = find(P.cur.rid), q = R.map[P.cur.qid];
+      wrap.append(P.cur.pending ? pendingCard(info, q) : P.cur.away ? awayCard(info, q) : P.cur.paused != null ? pausedCard(info, q) : askCard(info, q));
+      return wrap;
+    }
+    if (P.open) {
+      const info = find(P.open);
+      if (info && info.answered) { wrap.append(recapCard(info, R)); return wrap; }
+      P.open = null;
+    }
+    wrap.append(R.list.length ? homeCard(R) : emptyCard());
+    if (R.list.length > 1 || R.list.some((x) => x.done)) wrap.append(roundList(R));
     return wrap;
   }
 
+  function staleCard() {
+    return h('section', { class: 'ticket' }, stubRow('Admit two', 'Out of date'),
+      h('div', { class: 'ticket-body' },
+        h('h1', { class: 'prompt' }, 'The questions have changed'),
+        h('p', { class: 'lede' }, 'This tab has an older copy. Reload it to carry on here.'),
+        h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', id: 'again-btn', onclick: () => location.reload() }, 'Reload'))));
+  }
+  function failCard() {
+    return h('section', { class: 'ticket' }, stubRow('Admit two', 'Offline'),
+      h('div', { class: 'ticket-body' },
+        h('h1', { class: 'prompt' }, 'Could not load the questions'),
+        h('p', { class: 'lede' }, 'Check your connection and try again. Nothing you have played is lost.'),
+        h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, 'Try again'))));
+  }
   function emptyCard() {
     const body = h('div', { class: 'ticket-body' },
       h('h1', { class: 'prompt' }, 'No questions yet'),
@@ -564,145 +1099,474 @@ p { margin: 0; }
     return h('section', { class: 'ticket' }, stubRow('Admit two', 'No. 000'), body);
   }
 
-  function startCard(qs, d) {
-    const tries = clampTries(d.tries);
-    const answered = qs.filter((q) => S.play.results[q.id]).length;
-    const title = h('h1', { class: 'hero-title' }, 'Remember ', h('i', null, 'when'));
-    const body = h('div', { class: 'ticket-body' }, title);
-    if (clean(d).intro) body.append(h('p', { class: 'from-note' }, clean(d).intro));
-    body.append(
-      h('p', { class: 'lede' }, 'Each question has a list of right answers. The rarer the memory you name, the more it scores.'),
-      h('ul', { class: 'facts' },
-        h('li', null, qs.length + (qs.length === 1 ? ' question' : ' questions')),
-        h('li', null, tries + (tries === 1 ? ' try each' : ' tries each')),
-        h('li', null, '100 points for the rarest answer')),
-      h('div', { class: 'row' },
-        h('button', { class: 'btn', type: 'button', id: 'start-btn', onclick: () => { S.play.started = true; savePlay(); render(true); } }, answered ? 'Keep going' : 'Start'),
-        answered ? h('button', { class: 'link', type: 'button', onclick: resetPlay }, 'Start over') : null));
-    return h('section', { class: 'ticket' }, stubRow('Admit two', 'No. ' + pad(qs.length)), body);
-  }
-
-  function resetPlay() {
-    S.play = { started: false, results: {}, showing: null, cur: null };
-    savePlay(); render(true);
-  }
-
-  function askCard(q, qs, d) {
-    const P = S.play;
-    if (!P.cur || P.cur.qid !== q.id) P.cur = { qid: q.id, misses: [], msg: '' };
-    const tries = clampTries(d.tries), left = Math.max(1, tries - P.cur.misses.length);
-    const i = qs.indexOf(q);
-    const form = h('form', { class: 'guess', onsubmit: (e) => { e.preventDefault(); submitGuess(q, d); } },
-      h('label', { class: 'lab', for: 'guess' }, 'Your answer'),
-      h('div', { class: 'guess-row' },
-        h('input', { id: 'guess', class: 'inp big', type: 'text', maxlength: 80, autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done' }),
-        h('button', { class: 'btn', type: 'submit' }, 'Lock it in')));
-    const pips = h('span', { class: 'pips', 'aria-hidden': 'true' });
-    for (let k = 0; k < tries; k++) pips.append(h('span', { class: k < left ? 'on' : '' }));
-    const body = h('div', { class: 'ticket-body' },
-      h('h1', { class: 'prompt' }, q.prompt),
-      form,
-      h('p', { class: 'feedback', id: 'feedback', role: 'status' }, P.cur.msg || ''),
-      P.cur.misses.length ? h('ul', { class: 'misses', 'aria-label': 'Already tried' }, P.cur.misses.map((m) => h('li', null, m))) : null,
-      h('div', { class: 'row' },
-        tries > 1 ? h('span', { class: 'hint' }, left + (left === 1 ? ' try left' : ' tries left'), pips) : null,
-        h('button', { class: 'link', type: 'button', style: 'margin-left:auto', onclick: () => finishQuestion(q, { guess: '', aid: null, pts: 0, skipped: true }) }, 'Skip this one')));
-    return h('section', { class: 'ticket' }, stubRow('Question ' + pad(i + 1) + ' / ' + pad(qs.length), 'Score ' + score(qs)), body);
-  }
-
-  function submitGuess(q, d) {
-    const P = S.play, input = $('guess'), guess = input.value.trim();
-    if (!guess) { input.focus(); return; }
-    const idx = matchAnswer(q, guess);
-    if (idx >= 0) {
-      finishQuestion(q, { guess: guess, aid: q.answers[idx].id, text: q.answers[idx].text, pts: points(idx, q.answers.length), rank: idx + 1, n: q.answers.length });
-      return;
-    }
-    const tries = clampTries(d.tries);
-    if (P.cur.misses.some((m) => norm(m) === norm(guess))) {
-      P.cur.msg = 'You already tried that one.';
+  function homeCard(R) {
+    const d = current(), list = R.list;
+    const next = list.find((x) => !x.done), many = list.length > 1;
+    const secs = next && next.r ? next.r.secs : (SECONDS.includes(+d.seconds) ? +d.seconds : 25);
+    const body = h('div', { class: 'ticket-body' }, h('h1', { class: 'hero-title' }, 'Remember ', h('i', null, 'when')));
+    const intro = String(d.intro || '').trim();
+    if (intro) body.append(h('p', { class: 'from-note' }, intro));
+    body.append(h('p', { class: 'lede' }, 'I listed the answers I would accept, then sorted them by how sure I was you would say each one. Surprise me and you score more.'));
+    if (next) {
+      const n = next.active.length;
+      body.append(h('ul', { class: 'facts' },
+        h('li', null, n + (n === 1 ? ' question' : ' questions')),
+        h('li', null, secs ? secs + ' seconds each' : TRIES + ' tries each, no clock'),
+        h('li', null, 'Your first answer on my list locks'),
+        h('li', null, 'Up to 100 a question')));
+      const label = (next.answered ? 'Carry on' : 'Start') + (many ? ' round ' + next.n : '');
+      body.append(h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', id: 'start-btn', onclick: () => beginRound(next) }, label)));
     } else {
-      P.cur.misses.push(guess);
-      if (P.cur.misses.length >= tries) { finishQuestion(q, { guess: guess, aid: null, pts: 0 }); return; }
-      P.cur.msg = '\u201C' + guess + '\u201D is not on the list.';
+      body.append(h('p', { class: 'lede' }, 'You have played every round. More will show up here when they are written.'));
     }
-    savePlay(); render(true);
+    if (!HOSTED && S.pass && !S.canEdit) body.append(h('div', { class: 'row' },
+      confirmBtn('Forget the passphrase on this browser', () => (ls.get(K_DRAFT) ? 'Tap again: unpublished edits here go too' : 'Tap again: your results so far stay on this browser'), 'link',
+        () => { ls.del(K_PASSES); ls.del(K_DRAFT); ss.del(K_AUTHOR); location.reload(); })));
+    return h('section', { class: 'ticket' }, stubRow('Admit two', 'No. ' + pad(list.reduce((t, x) => t + x.active.length, 0))), body);
+  }
+  function roundList(R) {
+    return h('ul', { class: 'rounds', 'aria-label': 'Rounds' }, R.list.map((info) => {
+      const n = info.active.length;
+      let state, btn;
+      if (info.done) {
+        const first = info.r.attempt > 1 && info.r.first;
+        state = first ? first.score + ' / ' + first.max + '  ' + (first.symbols || '') + '  \u00B7 replayed' : info.score + ' / ' + info.max + '  ' + symbolsOf(info).join('');
+        btn = h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { S.play.open = info.r.id; savePlay(); render(true, true); window.scrollTo(0, 0); } }, 'Results');
+      } else if (info.answered) {
+        state = info.answered + ' of ' + n + ' answered, ' + info.score + ' so far';
+        btn = h('button', { class: 'btn sm', type: 'button', onclick: () => beginRound(info) }, 'Carry on');
+      } else {
+        state = n + (n === 1 ? ' question' : ' questions') + ', out of ' + info.max;
+        btn = h('button', { class: 'btn ghost sm', type: 'button', onclick: () => beginRound(info) }, 'Start');
+      }
+      return h('li', null, h('span', { class: 'rname' }, 'Round ' + info.n), h('span', { class: 'rstate' }, state), btn);
+    }));
   }
 
-  function finishQuestion(q, r) {
-    S.play.results[q.id] = r;
-    S.play.showing = q.id;
-    S.play.cur = null;
-    savePlay(); render(true);
-  }
+  function askCard(info, q) {
+    const c = S.play.cur, r = info.r, secs = c.secs, idx = info.active.indexOf(q.id);
+    const input = h('input', { id: 'guess', class: 'inp big', type: 'text', maxlength: 80, value: c.draft || '', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'send', 'aria-label': 'Your answer' });
+    const btn = h('button', { class: 'btn', type: 'submit' }, 'Lock it in');
+    const msg = h('p', { class: 'feedback', id: 'feedback', role: 'status' });
+    const chips = h('ul', { class: 'misses', 'aria-label': 'Already tried' });
+    const num = h('span', { class: 'num', 'aria-hidden': 'true' }), lab = h('span', { class: 'lab' });
+    const line = h('div', { class: 'clock-line' });
+    const onList = h('span', { class: 'count' }, q.answers.length + (q.answers.length === 1 ? ' answer on the list' : ' answers on the list'));
+    const triesEl = h('span', { class: 'hint', id: 'tries-left' }), pips = h('span', { class: 'pips', 'aria-hidden': 'true' });
+    let timer;
+    if (secs) timer = h('div', { class: 'timer lead', role: 'timer', 'aria-label': secs + ' second clock' }, h('div', { class: 'clock' }, num, lab, onList), h('div', { class: 'clock-track' }, line));
+    else {
+      timer = h('div', { class: 'timer' }, h('div', { class: 'clock' }, triesEl, pips, onList));
+    }
+    const L = live = { qid: q.id, done: false, suggest: null, input: input, lastS: null, started: false, zeroPending: false, queued: false };
+    const paintChips = (fresh) => {
+      chips.replaceChildren(...c.misses.slice(-6).map((m, k, all) => h('li', { class: fresh && k === all.length - 1 ? 'fresh' : '' }, m)));
+      chips.scrollLeft = chips.scrollWidth;
+    };
+    // The reaction to a guess lands on the field itself, which is always in view above a phone keyboard.
+    const nudge = (cls) => {
+      const row = form.firstChild; row.classList.remove('no', 'ask'); void row.offsetWidth; row.classList.add(cls);
+    };
+    const paintTries = () => {
+      if (secs) return;
+      triesEl.textContent = c.left + (c.left === 1 ? ' try left' : ' tries left');
+      pips.replaceChildren(...Array.from({ length: TRIES }, (_, k) => h('span', { class: k < c.left ? 'on' : '' })));
+    };
+    const finishWith = (fn) => { if (L.done) return; teardownLive(); input.blur(); fn(); render(true, true); };
+    const clearSuggest = () => { L.suggest = null; btn.textContent = 'Lock it in'; form.firstChild.classList.remove('ask'); };
+    const clip = (t) => (t.length > 36 ? t.slice(0, 34).trimEnd() + '\u2026' : t); // keeps the line above the field to two lines
+    function submit() {
+      if (L.done) return;
+      const now = Date.now();
+      const text = input.value.trim();
+      if (!text) { input.focus(); return; }
+      // Pressed during the lead-in: hold it and hand it in the moment the clock starts.
+      if (secs && now < c.liveAt) { L.queued = true; msg.textContent = 'Got it. It goes in when the clock starts.'; return; }
+      const m = matchAnswer(q, text), key = norm(text);
+      if (m.kind === 'exact') { S.animate = q.id; finishWith(() => resolveHit(r, q, m.idx, text, false)); return; }
+      if (m.kind === 'near') {
+        const a = q.answers[m.idx];
+        if (L.suggest && L.suggest.aid === a.id && L.suggest.forText === key) {
+          if (now - L.suggest.shownAt < 500) return; // a double press must not confirm what was not read
+          S.animate = q.id; finishWith(() => resolveHit(r, q, m.idx, text, false)); return;
+        }
+        L.suggest = { aid: a.id, forText: key, shownAt: now };
+        msg.textContent = 'Did you mean \u201C' + clip(a.text) + '\u201D? Press again to lock it in.';
+        btn.textContent = 'Yes, lock it in';
+        sfx.ask(); nudge('ask'); input.focus(); return;
+      }
+      clearSuggest();
+      if (m.kind === 'vague') { msg.textContent = 'More than one answer on my list fits that. Say a bit more.'; sfx.ask(); nudge('ask'); input.focus(); return; }
+      input.value = ''; c.draft = '';
+      // Saying the same wrong thing twice costs nothing more.
+      if (c.misses.some((x) => norm(x) === key)) { msg.textContent = 'You already tried \u201C' + clip(text) + '\u201D.'; nudge('no'); savePlay(); input.focus(); return; }
+      c.misses.push(text);
+      msg.textContent = '\u201C' + clip(text) + '\u201D is not on my list.';
+      sfx.reject(); nudge('no'); paintChips(true);
+      if (!secs) {
+        c.left -= 1;
+        if (c.left <= 0) { savePlay(); finishWith(() => resolveMiss(r, q, 'miss', '')); return; }
+        paintTries();
+      }
+      savePlay(); input.focus();
+    }
+    input.addEventListener('input', () => {
+      c.draft = input.value; savePlay();
+      form.firstChild.classList.remove('no');
+      if (L.queued) { L.queued = false; msg.textContent = ''; }
+      if (L.suggest && norm(input.value) !== L.suggest.forText) { clearSuggest(); msg.textContent = ''; }
+    });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); });
+    // Tapping the button must not take focus (and the keyboard) away from the field.
+    btn.addEventListener('pointerdown', (e) => e.preventDefault());
+    const form = h('form', { class: 'guess', onsubmit: (e) => { e.preventDefault(); submit(); } }, h('div', { class: 'guess-row' }, input, btn));
 
-  function revealCard(q, qs) {
-    const d = current(), r = S.play.results[q.id], i = qs.indexOf(q);
-    const hit = !!r.aid;
-    const stamp = h('div', { class: 'stamp' + (hit ? '' : ' miss') }, h('b', null, hit ? '+' + r.pts : '0'), h('span', null, tierLabel(r)));
-    let verdict;
-    if (hit) verdict = h('p', { class: 'verdict' }, h('b', null, r.text || r.guess), r.n > 1 && r.rank === 1 ? ' is the rarest answer on the list.' : r.n > 1 ? ' is number ' + r.rank + ' of ' + r.n + ', counting from the rarest.' : ' is the only answer on the list.');
-    else if (r.skipped) verdict = h('p', { class: 'verdict' }, 'You skipped this one.');
-    else verdict = h('p', { class: 'verdict' }, h('b', null, r.guess), ' is not on the list.');
+    function paint() {
+      if (L.done || !secs) return;
+      const now = Date.now();
+      if (now < c.liveAt) {
+        const s = Math.ceil((c.liveAt - now) / 1000);
+        if (s !== L.lastS) { L.lastS = s; num.textContent = s; lab.textContent = 'Get ready'; }
+        return;
+      }
+      const rem = Math.max(0, Math.min(secs * 1000, c.deadline - now));
+      if (!L.started) {
+        L.started = true; L.lastS = null;
+        timer.classList.remove('lead'); lab.textContent = 'seconds';
+        line.style.transition = 'none'; line.style.width = (rem / (secs * 1000) * 100) + '%';
+        void line.offsetWidth;
+        line.style.transition = 'width ' + rem + 'ms linear'; line.style.width = '0%';
+        if (L.queued) { L.queued = false; msg.textContent = ''; submit(); if (L.done) return; }
+      }
+      const s = Math.ceil(rem / 1000);
+      if (s !== L.lastS) {
+        L.lastS = s; num.textContent = s;
+        if (s <= 5 && s > 0) { timer.classList.add('hot'); if (!document.hidden) sfx.tick(); }
+      }
+      if (rem <= 0) {
+        if (document.hidden) { L.zeroPending = true; return; } // settled when they come back
+        // Zero is normally noticed within a tick. Noticing it late means the page was asleep, hidden or frozen.
+        const away = L.zeroPending || now - c.deadline > 1500;
+        // Woken late while visible: give another tab's queued writes a moment to arrive before settling.
+        if (away && !L.zeroPending) { L.heldAt = L.heldAt || now; if (now - L.heldAt < 400) return; }
+        c.draft = input.value;
+        S.animate = q.id;
+        finishWith(() => expire(away));
+      }
+    }
+    if (secs) L.int = setInterval(paint, 100);
+    L.paint = paint;
+
     const body = h('div', { class: 'ticket-body' },
-      h('h1', { class: 'prompt small' }, q.prompt),
-      h('div', { class: 'stamp-wrap' }, stamp, verdict));
-    if (d.reveal !== false) {
-      body.append(h('ol', { class: 'ladder', 'aria-label': 'All answers, rarest first' }, q.answers.map((a, k) =>
-        h('li', { class: a.id === r.aid ? 'hit' : '' },
-          h('span', { class: 'rank' }, '#' + (k + 1)), h('span', { class: 'txt' }, a.text), h('span', { class: 'pts' }, points(k, q.answers.length))))));
+      strip(info, q.id),
+      h('h1', { class: 'prompt' }, q.prompt),
+      timer, msg, form, chips);
+    if (!secs) body.append(h('div', { class: 'row' },
+      confirmBtn('Give up on this one', 'Tap again to give up', 'link', () => finishWith(() => resolveMiss(r, q, 'gaveup', '')))));
+    const card = h('section', { class: 'ticket live' }, stubRow('Question ' + pad(idx + 1) + ' / ' + pad(info.active.length), 'Score ' + info.score), body);
+    L.card = card;
+    paint(); paintChips(); paintTries();
+    return card;
+  }
+  // Timers are throttled while a page is hidden, so the clock is settled on return.
+  function onReturn() {
+    if (document.hidden) return;
+    if (S.view === 'play' && syncPlay()) return;
+    if (live && !live.done && live.paint) live.paint();
+  }
+  document.addEventListener('visibilitychange', onReturn);
+  window.addEventListener('pageshow', onReturn);
+  window.addEventListener('focus', onReturn);
+
+  function awayCard(info, q) {
+    const r = info.r;
+    return h('section', { class: 'ticket' }, stubRow('Question ' + pad(info.active.indexOf(q.id) + 1) + ' / ' + pad(info.active.length), 'Score ' + info.score),
+      h('div', { class: 'ticket-body' },
+        strip(info, q.id),
+        h('h1', { class: 'prompt' }, 'Time ran out while you were away'),
+        h('p', { class: 'lede' }, 'You get one more go at this question, with a fresh clock.'),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', type: 'button', id: 'again-btn', onclick: () => { r.retried[q.id] = 1; beginQuestion(r, q.id, carriedMisses(S.play.cur)); } }, 'One more go'),
+          h('button', { class: 'link', type: 'button', onclick: () => { resolveMiss(r, q, 'timeout', String(S.play.cur.draft || '').trim()); render(true, true); } }, 'Take the zero'))));
+  }
+  // Time ran out with a near miss in the box. It is asked back one last time rather than counted unseen.
+  function pendingCard(info, q) {
+    const r = info.r, c = S.play.cur, p = c.pending, idx = q.answers.findIndex((a) => a.id === p.aid);
+    const no = () => {
+      delete c.pending;
+      if (p.away && !r.retried[q.id]) { c.away = true; savePlay(); } else { S.animate = q.id; resolveMiss(r, q, 'timeout', p.text); }
+      render(true, true);
+    };
+    if (idx < 0) {
+      // the answer it pointed at is gone
+      if (quiet) return staleCard();
+      delete c.pending;
+      if (p.away && !r.retried[q.id]) { c.away = true; savePlay(); return awayCard(info, q); }
+      resolveMiss(r, q, 'timeout', p.text); return revealCard(allRounds().list.find((x) => x.r === r), q.id);
     }
-    const last = !qs.some((x) => !S.play.results[x.id]);
-    body.append(h('div', { class: 'row' },
-      h('button', { class: 'btn', type: 'button', id: 'next-btn', onclick: () => { S.play.showing = null; savePlay(); render(true); } }, last ? 'See your score' : 'Next question')));
-    return h('section', { class: 'ticket' }, stubRow('Question ' + pad(i + 1) + ' / ' + pad(qs.length), 'Score ' + score(qs)), body);
+    const shownAt = Date.now(), tooSoon = () => Date.now() - shownAt < 800; // a key still in flight from typing must not answer it
+    return h('section', { class: 'ticket' }, stubRow('Question ' + pad(info.active.indexOf(q.id) + 1) + ' / ' + pad(info.active.length), "Time's up"),
+      h('div', { class: 'ticket-body' },
+        strip(info, q.id),
+        h('h1', { class: 'prompt small' }, q.prompt),
+        h('p', { class: 'lede' }, 'Time ran out with \u201C' + p.text + '\u201D in the box.'),
+        h('h2', { class: 'prompt' }, 'Did you mean \u201C' + q.answers[idx].text + '\u201D?'),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', type: 'button', id: p.away ? 'again-btn' : 'yes-btn', onclick: () => { if (tooSoon()) return; S.animate = q.id; resolveHit(r, q, idx, p.text, false); render(true, true); } }, 'Yes, lock it in'),
+          h('button', { class: 'btn ghost', type: 'button', onclick: () => { if (!tooSoon()) no(); } }, 'No'))));
+  }
+  // The author saved while a question was open (hosted page reloads itself). Not the player's fault.
+  function pausedCard(info, q) {
+    const c = S.play.cur;
+    return h('section', { class: 'ticket' }, stubRow('Question ' + pad(info.active.indexOf(q.id) + 1) + ' / ' + pad(info.active.length), 'Score ' + info.score),
+      h('div', { class: 'ticket-body' },
+        strip(info, q.id),
+        h('h1', { class: 'prompt' }, 'The questions were just updated'),
+        h('p', { class: 'lede' }, 'Your clock is paused. Carry on when you are ready.'),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', type: 'button', id: 'again-btn', onclick: () => {
+            const now = Date.now();
+            c.liveAt = now; c.deadline = now + Math.max(1000, c.paused | 0); delete c.paused;
+            savePlay(); sfx.wake(); render(true, true);
+          } }, 'Carry on'))));
   }
 
-  function resultsText(qs) {
-    const lines = ['Remember when: ' + score(qs) + ' / ' + qs.length * 100];
-    qs.forEach((q, i) => {
-      const r = S.play.results[q.id] || {};
-      lines.push((i + 1) + '. ' + q.prompt + ': ' + (r.aid ? (r.text || r.guess) + ' (+' + r.pts + ')' : r.skipped ? 'skipped' : (r.guess || 'no answer') + ' (0)'));
+  function nextStep(info) {
+    const r = info.r;
+    return () => {
+      S.animate = null;
+      const fresh = allRounds().list.find((x) => x.r === r);
+      if (fresh && fresh.next) { beginQuestion(r, fresh.next); return; }
+      S.play.showing = null; S.play.open = r.id; S.tally = r.id; savePlay(); render(true, true); window.scrollTo(0, 0);
+    };
+  }
+  function revealCard(info, qid) {
+    const r = info.r, x = r.results[qid], idx = info.active.indexOf(qid), hit = x.outcome === 'hit';
+    const fresh = S.animate === qid, animate = fresh && !reducedMotion();
+    const byClock = x.outcome === 'timeout' || x.auto; // the player may still be typing
+    if (!animate) S.animate = null;
+    const before = info.score - (x.pts || 0);
+    const punch = h('div', { class: 'punch', 'aria-hidden': 'true' },
+      LEVELS.slice().reverse().map((lv) => h('div', { class: (lv === 6 ? 'peak' : '') + (!animate && hit && lv <= x.tier ? ' on' : '') }, h('i'), h('span', null, TIERS[lv].pts))));
+    const stamp = h('div', { class: 'stamp' + (hit ? ' t' + x.tier : ' miss') },
+      h('b', null, hit ? '+' + x.pts : '0'),
+      h('span', null, hit ? TIERS[x.tier].name : x.outcome === 'timeout' ? "Time's up" : x.outcome === 'gaveup' ? 'Passed' : 'Not on the list'));
+    const verdict = h('div', { class: 'verdict' });
+    if (hit) {
+      verdict.append(h('p', null, h('b', null, x.text)), h('p', { class: 'late' }, TIERS[x.tier].line));
+      if (x.auto) verdict.append(h('p', { class: 'said' }, 'The clock ran out with \u201C' + x.typed + '\u201D in the box, so it counts.'));
+      else if (norm(x.typed) !== norm(x.text)) verdict.append(h('p', { class: 'said' }, 'You typed \u201C' + x.typed + '\u201D. Counted as ' + x.text + '.'));
+      if (x.again) verdict.append(h('p', { class: 'said' }, 'Second go at this one.'));
+    } else {
+      verdict.append(h('p', null, x.outcome === 'timeout' ? 'The clock ran out.' : x.outcome === 'gaveup' ? 'You passed on this one.' : 'Nothing you tried is on my list.'));
+      verdict.append(h('p', { class: 'said' }, x.n + (x.n === 1 ? ' answer was' : ' answers were') + ' on the list.' + (current().reveal !== false ? ' They stay sealed until the round is over.' : '')));
+    }
+    const after = h('div', { class: 'after', style: 'display:flex;flex-direction:column;gap:18px' });
+    if (hit && x.note) after.append(h('p', { class: 'from-note' }, x.note));
+    if (!hit && x.misses.length) {
+      after.append(h('div', null,
+        h('p', { class: 'hint', style: 'margin-bottom:8px' }, 'Sure one of these really happened? Tap it and it goes in your results for me to see.'),
+        h('div', { class: 'claims' }, x.misses.map((m) => {
+          const b = h('button', { type: 'button', class: 'claim', 'aria-pressed': String((x.claims || []).includes(m)) }, m);
+          b.addEventListener('click', () => {
+            x.claims = x.claims || [];
+            const k = x.claims.indexOf(m);
+            if (k >= 0) x.claims.splice(k, 1); else x.claims.push(m);
+            b.setAttribute('aria-pressed', String(k < 0)); savePlay();
+          });
+          return b;
+        }))));
+    }
+    const last = !info.next;
+    const next = h('button', { class: 'btn', type: 'button', id: 'next-btn', onclick: nextStep(info) }, last ? 'See your results' : 'Next question');
+    after.append(h('div', { class: 'row' }, next));
+    const card = h('section', { class: 'ticket reveal' + (animate ? ' pre' : '') + (hit && x.tier === 6 ? ' best' : '') },
+      stubRow('Question ' + pad(idx + 1) + ' / ' + pad(info.active.length), 'Score ' + (animate ? before : info.score)),
+      h('div', { class: 'ticket-body' },
+        strip(info, null, qid),
+        h('h1', { class: 'prompt small' }, x.prompt),
+        punch, h('div', { class: 'stamp-wrap' }, stamp, verdict), after));
+    if (!animate) {
+      if (fresh) {
+        next.disabled = true;
+        setTimeout(() => { if (card.isConnected) { if (hit) sfx.stamp(x.tier === 6); else sfx.miss(); } }, 0);
+        setTimeout(() => {
+          next.disabled = false;
+          if (!card.isConnected) return;
+          if (!byClock) next.focus({ preventScroll: true });
+          next.scrollIntoView({ block: 'nearest' });
+        }, byClock ? 1500 : 500);
+      }
+      return card;
+    }
+
+    // The climb: holes punch one by one, lowest first, and stop at the tier. Then the stamp lands.
+    next.disabled = true;
+    const holes = Array.from(punch.children), stepMs = 190;
+    const steps = hit ? x.tier : 0;
+    const landed = () => {
+      if (!card.isConnected) return;
+      card.classList.remove('pre'); stamp.classList.add('thunk');
+      const cell = card.querySelector('.strip .fresh'); if (cell) cell.textContent = hit ? TIERS[x.tier].sym : MISS_SYM;
+      if (hit) sfx.stamp(x.tier === 6); else sfx.miss();
+      const right = card.querySelector('#stub-right'), t0 = performance.now(), dur = hit ? 450 : 0;
+      const count = (t) => {
+        const k = dur ? Math.min(1, (t - t0) / dur) : 1;
+        right.textContent = 'Score ' + Math.round(before + (info.score - before) * k);
+        if (k < 1 && card.isConnected) requestAnimationFrame(count);
+      };
+      requestAnimationFrame(count);
+      // After a clock-out Next stays out of reach of stray keys for a moment.
+      setTimeout(() => {
+        next.disabled = false; S.animate = null;
+        if (!card.isConnected) return;
+        if (!byClock) next.focus({ preventScroll: true });
+        next.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }, byClock ? 1500 : 500);
+    };
+    for (let i = 0; i < steps; i++) setTimeout(() => { if (card.isConnected) { holes[i].classList.add('on'); sfx.step(i); } }, 250 + i * stepMs);
+    setTimeout(landed, 250 + steps * stepMs + (hit ? 160 : 0));
+    return card;
+  }
+
+  function resultsText(info) {
+    const r = info.r, short = info.active.length < 4;
+    const replay = r.attempt > 1 && r.first;
+    const lines = ['Remember when \u00B7 Round ' + info.n + ' \u00B7 ' + info.score + '/' + info.max + (short ? '' : ' \u00B7 ' + verdictFor(info.score, info.max)) +
+      (replay ? ' \u00B7 replay (first go ' + r.first.score + '/' + r.first.max + ')' : ''),
+      symbolsOf(info).join('')];
+    info.active.forEach((id, i) => {
+      const x = r.results[id]; if (!x) return;
+      lines.push((i + 1) + '. ' + x.prompt + ': ' + (x.outcome === 'hit' ? x.text + ' (' + TIERS[x.tier].name + ', +' + x.pts + ')'
+        : x.outcome === 'timeout' ? 'time ran out' : x.outcome === 'gaveup' ? 'passed' : 'not on the list') + (x.again ? ' [second go]' : ''));
+      if (x.outcome === 'hit' && x.typed && norm(x.typed) !== norm(x.text)) lines.push('   Typed: ' + x.typed);
+      if (x.misses && x.misses.length) lines.push('   Tried: ' + x.misses.join('; '));
+      if (x.claims && x.claims.length) lines.push('   Says it happened: ' + x.claims.join('; '));
     });
     return lines.join('\n');
   }
 
-  function doneCard(qs) {
-    const total = score(qs), max = qs.length * 100, pct = total / max;
-    const line = pct >= .8 ? 'You remember everything.' : pct >= .5 ? 'A solid memory.' : pct >= .2 ? 'Some of it stuck.' : 'Time to make new memories.';
-    const copy = h('button', { class: 'btn', type: 'button', onclick: async () => {
-      const text = resultsText(qs);
+  function recapCard(info, R) {
+    const r = info.r, d = current(), short = info.active.length < 4, done = info.done;
+    const replay = r.attempt > 1 && r.first;
+    const body = h('div', { class: 'ticket-body' });
+    const copy = h('button', { class: 'btn', type: 'button', id: 'copy-btn', onclick: async () => {
+      const text = resultsText(info);
       try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy results'; }, 1800); }
       catch (e) {
-        if (!$('copybox')) body.append(h('textarea', { id: 'copybox', class: 'inp copybox', readonly: true, 'aria-label': 'Results to copy', value: text }));
+        if (!$('copybox')) copy.closest('.row').after(h('textarea', { id: 'copybox', class: 'inp copybox', readonly: true, 'aria-label': 'Results to copy', value: text }));
         $('copybox').focus(); $('copybox').select();
       }
     } }, 'Copy results');
-    const body = h('div', { class: 'ticket-body' },
-      h('p', { class: 'total' }, String(total), h('small', null, ' / ' + max)),
-      h('h1', { class: 'prompt' }, line),
-      h('ol', { class: 'recap' }, qs.map((q) => {
-        const r = S.play.results[q.id] || {};
-        return h('li', null, h('span', { class: 'q' }, q.prompt),
-          h('span', { class: 'a' + (r.aid ? '' : ' none') }, r.aid ? (r.text || r.guess) : r.skipped ? 'Skipped' : (r.guess || 'No answer')),
-          h('span', { class: 'pts' }, r.aid ? '+' + r.pts : '0'));
-      })),
-      h('div', { class: 'row' }, copy, h('button', { class: 'btn ghost', type: 'button', onclick: resetPlay }, 'Play again')));
-    return h('section', { class: 'ticket' }, stubRow('Final score', pad(qs.length) + ' / ' + pad(qs.length)), body);
+    const share = navigator.share ? h('button', { class: 'btn ghost', type: 'button', id: 'share-btn', onclick: () => {
+      try { Promise.resolve(navigator.share({ text: resultsText(info) })).catch(() => {}); } catch (e) {}
+    } }, 'Send results') : null;
+    const totalNum = h('span', null, String(info.score));
+    const verdict = !short && done ? h('div', { id: 'verdict' }, h('p', { class: 'kicker' }, 'Where this stub ends up'), h('h1', { class: 'prompt' }, verdictFor(info.score, info.max))) : null;
+    const stripEl = strip(info, null);
+    body.append(h('p', { class: 'total', id: 'total' }, totalNum, h('small', null, ' / ' + info.max)));
+    if (verdict) body.append(verdict);
+    body.append(stripEl);
+    if (replay) body.append(h('p', { class: 'hint' }, 'This is a replay. Your first go, the one that counts, scored ' + r.first.score + ' / ' + r.first.max + '.'));
+    body.append(h('div', { class: 'row' }, copy, share));
+    body.append(h('p', { class: 'hint' }, 'The results give me your score, your answers and everything you tried, so I can add what I missed.'));
+    // Straight from the last question: the total is counted up stub by stub before the verdict lands.
+    if (S.tally === r.id && done && !reducedMotion()) {
+      const cells = Array.from(stripEl.children), pts = info.active.map((id) => r.results[id].pts || 0);
+      let sum = 0;
+      totalNum.textContent = '0';
+      if (verdict) verdict.style.visibility = 'hidden';
+      cells.forEach((c) => { c.style.opacity = '.25'; });
+      cells.forEach((c, i) => setTimeout(() => {
+        if (!body.isConnected) return;
+        sum += pts[i]; totalNum.textContent = String(sum);
+        c.style.opacity = ''; c.classList.add('fresh');
+        if (pts[i]) sfx.step(Math.min(5, Math.round(pts[i] / 20))); else sfx.tick();
+      }, 350 + i * 230));
+      setTimeout(() => {
+        if (!body.isConnected) return;
+        totalNum.textContent = String(info.score);
+        if (verdict) { verdict.style.visibility = ''; verdict.classList.add('land'); sfx.stamp(info.score / info.max >= VERDICTS[0][0]); }
+      }, 350 + cells.length * 230 + 250);
+    }
+    S.tally = null;
+    body.append(h('ol', { class: 'recap' }, info.active.map((id) => {
+      const x = r.results[id];
+      if (!x) return h('li', null, h('span', { class: 'q' }, R.map[id] ? R.map[id].prompt : ''), h('span', { class: 'a none' }, 'Not played yet'), h('span', { class: 'pts' }, ''));
+      const hit = x.outcome === 'hit';
+      return h('li', null, h('span', { class: 'q' }, x.prompt),
+        h('span', { class: 'a' + (hit ? '' : ' none') }, hit ? x.text : x.outcome === 'timeout' ? 'Time ran out' : x.outcome === 'gaveup' ? 'Passed' : 'Not on the list'),
+        h('span', { class: 'pts' }, hit ? TIERS[x.tier].name + ' +' + x.pts : '0'),
+        x.again ? h('span', { class: 'tried' }, 'Second go') : null,
+        x.misses && x.misses.length ? h('span', { class: 'tried' }, 'Tried: ' + x.misses.join(', ')) : null,
+        x.claims && x.claims.length ? h('span', { class: 'tried' }, 'You say it happened: ' + x.claims.join(', ')) : null);
+    })));
+    const upNext = R.list.find((x) => !x.done && x !== info);
+    const home = () => { S.play.open = null; savePlay(); render(true, true); window.scrollTo(0, 0); };
+    body.append(h('div', { class: 'row' },
+      upNext ? h('button', { class: 'btn ghost', type: 'button', onclick: () => beginRound(upNext) }, (upNext.answered ? 'Carry on round ' : 'Start round ') + upNext.n) : null,
+      h('button', { class: 'link', type: 'button', onclick: home }, R.list.length > 1 ? 'All rounds' : 'Back to the start')));
+
+    if (done && d.reveal !== false) {
+      const could = h('div', { class: 'could' }, h('h2', null, 'What you could have said'));
+      info.active.forEach((id) => {
+        const q = R.map[id], x = r.results[id]; if (!q) return;
+        const dl = h('dl');
+        LEVELS.forEach((lv) => {
+          const seen = {}, rows = q.answers.filter((a) => a.tier === lv && !seen[norm(a.text)] && (seen[norm(a.text)] = 1));
+          if (!rows.length) return;
+          dl.append(h('dt', { class: 'tier-tag' }, TIERS[lv].pts + ' ' + TIERS[lv].name), h('dd', null, rows.map((a) => {
+            const got = x && x.aid === a.id;
+            if (lv === 6 && !got) {
+              const b = h('button', { type: 'button', class: 'sealed' }, 'Tear to open');
+              b.addEventListener('click', () => b.replaceWith(h('span', null, a.text)));
+              return b;
+            }
+            return h('span', { class: got ? 'got' : '' }, a.text);
+          })));
+        });
+        could.append(h('details', null, h('summary', null, q.prompt), dl));
+      });
+      if (could.children.length > 1) body.append(could);
+    }
+    // Only questions that still exist can be asked again; results for the rest stay as they are.
+    const again = info.active.filter((id) => R.map[id]);
+    if (done && again.length) body.append(h('div', { class: 'row' }, confirmBtn('Play this round again', 'Tap again to replay', 'link', () => {
+      again.forEach((id) => { delete r.results[id]; });
+      r.retried = {}; r.attempt = (r.attempt | 0) + 1; r.doneAt = null;
+      S.play.open = null; savePlay();
+      beginQuestion(r, again[0]);
+    }), h('span', { class: 'hint' }, 'For fun: your first go stays the score that counts.')));
+    return h('section', { class: 'ticket' }, stubRow('Round ' + info.n + (replay ? ' \u00B7 replay' : ''), done ? 'Final score' : info.answered + ' of ' + info.active.length), body);
   }
 
   /* ---------- editor ---------- */
-  const newAnswer = (text) => ({ id: uid(), text: text || '', alts: '' });
+  const newAnswer = (text, tier) => { const a = { id: uid(), text: text || '', alts: '', note: '' }; if (tier) a.tier = tier; return a; };
   function isDirty() {
     if (S.draft && ser(S.draft) !== ser(data)) return true;
     return !HOSTED && normPass(S.newPass) !== S.pass;
   }
   function touch() {
+    // A question ranked by order never carries tiers, so a cleared-and-retyped list cannot wake up hand-set.
+    if (S.draft) S.draft.questions.forEach((q) => { if (!handSet(q)) q.answers.forEach((a) => { delete a.tier; }); });
     S.dirty = isDirty();
     S.saveError = ''; S.saved = false;
-    if (S.dirty) ls.set(K_DRAFT, HOSTED ? { draft: S.draft } : { draft: S.draft, pass: S.newPass }); else ls.del(K_DRAFT);
+    if (!S.dirty) { S.base = null; S.moved = false; }
+    else if (S.base == null) S.base = ser(data);
+    storeDraft();
     updateSaveBar();
-    if ($('pub-panel')) { clearTimeout(pubTimer); pubTimer = setTimeout(preparePub, 250); }
+    // The file on offer is out of date from this keystroke on: withdraw it until the new one is ready.
+    if ($('pub-panel')) {
+      pubSeq++; pubFile = null;
+      const box = $('pub-box'); if (box) { box.hidden = true; box.value = ''; }
+      const c = $('pub-copy'); if (c) { c.disabled = true; c.textContent = 'Preparing\u2026'; }
+      clearTimeout(pubTimer); pubTimer = setTimeout(preparePub, 250);
+    }
+  }
+  // base: what was published when these edits began. basePass: the lock in force then.
+  function storeDraft() {
+    if (!S.dirty) { ls.del(K_DRAFT); return; }
+    ls.set(K_DRAFT, HOSTED ? { draft: S.draft, base: S.base } : { draft: S.draft, base: S.base, sent: S.sent, pass: S.newPass, basePass: S.pass });
   }
   function saveUi(extra) { ss.set(K_UI, Object.assign({ view: S.view, openQ: S.openQ }, extra || {})); }
   function confirmBtn(label, confirmLabel, cls, fn) {
@@ -710,41 +1574,95 @@ p { margin: 0; }
     let armed = false, t;
     b.addEventListener('click', () => {
       if (armed) { clearTimeout(t); fn(); return; }
-      armed = true; b.textContent = confirmLabel; b.classList.add('armed');
+      armed = true; b.textContent = typeof confirmLabel === 'function' ? confirmLabel() : confirmLabel; b.classList.add('armed');
       t = setTimeout(() => { armed = false; b.textContent = label; b.classList.remove('armed'); }, 3000);
     });
     return b;
   }
   function qState(q) {
-    const n = q.answers.filter((a) => a.text.trim()).length;
-    if (!q.prompt.trim()) return { ok: false, label: 'Needs a question' };
-    if (!n) return { ok: false, label: 'Needs an answer' };
+    const n = filled(q).length;
+    if (!String(q.prompt || '').trim()) return { ok: false, label: 'Not in the game yet: needs a question' };
+    if (!n) return { ok: false, label: 'Not in the game yet: needs an answer' };
     return { ok: true, label: n + (n === 1 ? ' answer' : ' answers') };
+  }
+  // Gentle, non-blocking advice. A hand-written list is short, so what is missing matters most.
+  function qHints(q) {
+    const f = filled(q), out = [];
+    if (!f.length) return out;
+    const t = tiersOf(q), hand = handSet(q);
+    if (f.length < 5) out.push('Short list. Add the obvious answers too: anything true that is not listed scores nothing.');
+    const tops = f.filter((a) => t[a.id] === 6).length;
+    if (tops > 2) out.push(tops + ' answers are worth 100. The top tier works best as one hand-picked answer.');
+    if (hand && f.length >= 3 && f.every((a) => t[a.id] === t[f[0].id])) out.push('Every answer is in the same tier, so every answer scores the same.');
+    if (hand && !f.some((a) => t[a.id] <= 2)) out.push('Nothing in No-brainer or Called it yet, so their first guess may miss.');
+    const seen = {}, dup = {};
+    f.forEach((a) => formsOf(a).forEach((form) => { if (seen[form.n] && seen[form.n] !== a.id) dup[form.n] = 1; else seen[form.n] = a.id; }));
+    if (hand && !tops) out.push('Nothing here is worth 100, so this question cannot reach full marks.');
+    Object.keys(dup).slice(0, 2).forEach((form) => out.push('\u201C' + form + '\u201D is on two rows. The higher tier will count.'));
+    return out;
   }
 
   function editView() {
     const d = D();
     const list = h('div', { class: 'qlist', id: 'qlist' }, d.questions.map(qcard));
-    return h('div', { class: 'editor' },
+    const notes = [];
+    if (!HOSTED && loadBlocked()) notes.push(h('p', { class: 'note warn', role: 'alert' },
+      h('span', null, (S.load === 'unreadable' ? 'The questions.json on the site is not valid JSON, so it could not be read. ' : 'The questions on the site could not be reached. ') +
+        (S.stale ? 'Below is the last copy this browser loaded. ' : 'Below is a blank template, not your questions. ') + 'Publishing is off so nothing gets overwritten.'),
+      h('button', { type: 'button', class: 'link', onclick: () => location.reload() }, 'Try again')));
+    else if (!HOSTED && S.load === 'missing') notes.push(h('p', { class: 'note' }, 'There is no questions.json on the site yet. Publish to create it.'));
+    else if (!HOSTED && S.load === 'local') notes.push(h('p', { class: 'note warn' }, 'This page was opened from a file, so it cannot read the questions.json beside it. Below is a blank template, not your questions. Open the site\u2019s address to edit them.'));
+    if (S.moved && S.dirty) notes.push(h('p', { class: 'note warn', role: 'alert' },
+      h('span', null, 'The published questions changed after you started these edits. Publishing now would replace them with what is below.'),
+      confirmBtn('Use the published version', 'Tap again to drop your edits', 'link', discard),
+      h('button', { type: 'button', class: 'link', onclick: () => { S.base = ser(data); S.moved = false; storeDraft(); render(true, true); } }, 'Keep my edits')));
+    let partner = null;
+    if (!HOSTED && /^https?:$/.test(location.protocol)) {
+      const url = location.origin + location.pathname.replace(/index\.html?$/i, '');
+      const b = h('button', { type: 'button', class: 'link', onclick: async () => {
+        try { await navigator.clipboard.writeText(url); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1800); } catch (e) { b.textContent = 'Copy it from the line above'; }
+      } }, 'Copy');
+      partner = h('p', { class: 'partner' }, h('span', { class: 'lab' }, 'Link for your partner'), h('code', null, url), b);
+    }
+    const view = h('div', { class: 'editor' },
       h('header', { class: 'ed-intro' },
         h('h1', null, 'Your questions'),
-        h('p', null, 'For each question, list every answer you will accept, rarest memory first. The top row scores 100 points and each row below it scores less.')),
-      list, addBlock(d), settingsBlock(d), lockBlock(d), S.pubOpen ? publishPanel() : null, saveBar());
+        h('p', null, 'For each question, list every true answer you can think of, with the one that would surprise you most at the top. Answers score by tier, from 100 down to 10. Anything you leave off the list scores nothing, so include the obvious ones.'),
+        partner),
+      notes, list, addBlock(d), settingsBlock(d), lockBlock(d), S.pubOpen ? publishPanel() : null, saveBar());
+    refreshDividers(list);
+    return view;
   }
   function rerenderList() {
     const list = $('qlist'); if (!list) return;
     list.replaceChildren(...D().questions.map(qcard));
+    refreshDividers(list);
+  }
+  // Rounds are dealt seven at a time from the questions that are ready, in this order.
+  function refreshDividers(list) {
+    list = list || $('qlist'); if (!list) return;
+    list.querySelectorAll('.rdiv').forEach((e) => e.remove());
+    const chunks = chunk(playable(D()));
+    chunks.forEach((c, i) => {
+      const card = list.querySelector('#qc-' + CSS.escape(c[0].id)); if (!card) return;
+      const n = c.length;
+      card.before(h('div', { class: 'rdiv' }, h('b', null, 'Round ' + (i + 1)),
+        h('span', null, n + (n === 1 ? ' question' : ' questions') + ', out of ' + n * 100 + (n < ROUND && i === chunks.length - 1 ? '. ' + (ROUND - n) + ' more make a full round' : ''))));
+    });
   }
   function replaceCard(q) {
     const old = $('qc-' + q.id); if (!old) return;
+    const tried = $('try-' + q.id), keep = tried ? tried.value : '';
     old.replaceWith(qcard(q, D().questions.indexOf(q)));
+    if (keep && $('try-' + q.id)) { $('try-' + q.id).value = keep; updateTry(q); }
   }
-  function refreshHead(q) {
+  function refreshQ(q) {
     const card = $('qc-' + q.id); if (!card) return;
     const st = qState(q);
-    card.querySelector('.qtitle').textContent = q.prompt.trim() || 'New question';
+    card.querySelector('.qtitle').textContent = String(q.prompt || '').trim() || 'New question';
     const meta = card.querySelector('.qmeta');
     meta.textContent = st.label; meta.className = 'qmeta' + (st.ok ? '' : ' warn');
+    updateRows(q); updateHints(q); updateTry(q); refreshDividers();
   }
 
   function qcard(q, i) {
@@ -752,7 +1670,7 @@ p { margin: 0; }
     const card = h('section', { class: 'qcard' + (open ? ' open' : ''), id: 'qc-' + q.id });
     card.append(h('button', { type: 'button', class: 'qhead', 'aria-expanded': String(open), onclick: () => { S.openQ = open ? null : q.id; saveUi(); rerenderList(); } },
       h('span', { class: 'qnum' }, pad(i + 1)),
-      h('span', { class: 'qtitle' }, q.prompt.trim() || 'New question'),
+      h('span', { class: 'qtitle' }, String(q.prompt || '').trim() || 'New question'),
       h('span', { class: 'qmeta' + (st.ok ? '' : ' warn') }, st.label),
       icon('chev')));
     if (open) card.append(qbody(q, i));
@@ -762,86 +1680,176 @@ p { margin: 0; }
   function qbody(q, i) {
     const qs = D().questions;
     if (!q.answers.length) for (let k = 0; k < 3; k++) q.answers.push(newAnswer());
-    const pid = 'q-' + q.id + '-prompt';
+    const pid = 'q-' + q.id + '-prompt', hand = handSet(q);
     const ol = h('ol', { class: 'alist', id: 'al-' + q.id }, q.answers.map((a) => arow(q, a)));
+    const mode = h('p', { class: 'mode-line', id: 'mode-' + q.id });
     const body = h('div', { class: 'qbody' },
       h('label', { class: 'lab', for: pid }, 'Question'),
       h('input', { id: pid, class: 'inp big', type: 'text', maxlength: 140, autocomplete: 'off', placeholder: "Name a place we've eaten together", value: q.prompt,
-        oninput: (e) => { q.prompt = e.target.value; refreshHead(q); touch(); } }),
-      h('div', { class: 'ahead' }, h('span', { class: 'lab' }, 'Answers'), h('span', { class: 'hint' }, 'Drag to reorder. Paste a list to add several at once.')),
-      h('div', { class: 'cap top' }, 'Rarest'),
+        oninput: (e) => { q.prompt = e.target.value; refreshQ(q); touch(); } }),
+      h('div', { class: 'ahead' }, h('span', { class: 'lab' }, 'Answers'), h('span', { class: 'hint' }, 'Enter adds a row. Paste a list to add several at once.')),
+      mode,
+      h('div', { class: 'cap top' }, 'Would surprise you most'),
       ol,
-      h('div', { class: 'cap' }, 'Most obvious'),
+      h('div', { class: 'cap' }, 'The first thing they will say'),
       h('button', { type: 'button', class: 'btn ghost sm add-row', onclick: () => addAnswer(q, q.answers.length) }, icon('plus'), 'Add answer'),
+      h('ul', { class: 'hints', id: 'hints-' + q.id }),
+      h('details', { class: 'settings', style: 'margin-top:10px;padding-top:8px' },
+        h('summary', null, 'What the six tiers mean'),
+        h('ul', { class: 'legend' }, LEVELS.map((lv) => h('li', null, h('b', null, TIERS[lv].pts), h('em', null, TIERS[lv].name), h('span', null, TIERS[lv].help))))),
+      h('div', { class: 'tryit' },
+        h('label', { class: 'lab', for: 'try-' + q.id }, 'Test an answer'),
+        h('input', { id: 'try-' + q.id, class: 'inp', type: 'text', maxlength: 80, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Type what your partner might say', oninput: () => updateTry(q) }),
+        h('output', { id: 'tryout-' + q.id, for: 'try-' + q.id })),
       h('div', { class: 'qfoot' },
         h('button', { type: 'button', class: 'link', disabled: i === 0, onclick: () => moveQuestion(q, -1) }, 'Move question up'),
         h('button', { type: 'button', class: 'link', disabled: i === qs.length - 1, onclick: () => moveQuestion(q, 1) }, 'Move question down'),
         confirmBtn('Delete question', 'Tap again to delete', 'link danger', () => {
-          qs.splice(qs.indexOf(q), 1); S.openQ = null; saveUi(); render(true); touch();
+          qs.splice(qs.indexOf(q), 1); S.openQ = null; saveUi(); render(true, true); touch();
         })));
-    updateRanks(q, ol);
+    paintMode(q, mode, hand);
+    updateRows(q, ol); updateHints(q, body.querySelector('.hints')); updateTry(q, body);
     return body;
+  }
+  function paintMode(q, el, hand) {
+    el = el || $('mode-' + q.id); if (!el) return;
+    if (hand == null) hand = handSet(q);
+    if (hand) el.replaceChildren(h('span', null, 'Tiers are set by hand for this question.'),
+      h('button', { type: 'button', class: 'link', onclick: () => { q.answers.forEach((a) => { delete a.tier; }); replaceCard(q); touch(); } }, 'Rank by order again'));
+    else el.replaceChildren(h('span', null, 'Tiers follow the order: top of the list scores most. Change any tier to set them yourself.'));
   }
 
   function arow(q, a) {
     const tid = 'a-' + a.id + '-text';
     const li = h('li', { class: 'arow', 'data-a': a.id });
     const idx = () => q.answers.indexOf(a);
+    const sel = h('select', { class: 'tier-sel', id: 'a-' + a.id + '-tier', 'aria-label': 'Tier', onchange: (e) => setTier(q, a, +e.target.value) },
+      h('option', { value: '' }, '\u2014'),
+      LEVELS.map((lv) => h('option', { value: lv }, TIERS[lv].pts + ' \u00B7 ' + TIERS[lv].name)));
+    const extra = h('div', { class: 'extra' });
+    const paintExtra = () => {
+      const open = S.openRows[a.id] || a.alts || a.note;
+      if (!open) {
+        extra.replaceChildren(h('button', { type: 'button', class: 'link', onclick: () => { S.openRows[a.id] = 1; paintExtra(); $('a-' + a.id + '-alts').focus(); } }, '+ other names, a note'));
+        return;
+      }
+      extra.replaceChildren(
+        h('input', { id: 'a-' + a.id + '-alts', class: 'inp', type: 'text', maxlength: 160, autocomplete: 'off',
+          placeholder: 'How else might they say it? Nickname, street, what you ate', 'aria-label': 'Other ways to say it, separated by commas', value: a.alts,
+          oninput: (e) => { a.alts = e.target.value; updateHints(q); updateTry(q); touch(); } }),
+        h('input', { id: 'a-' + a.id + '-note', class: 'inp', type: 'text', maxlength: 140, autocomplete: 'off',
+          placeholder: 'A line they see when they get it', 'aria-label': 'Note shown when they get this answer', value: a.note,
+          oninput: (e) => { a.note = e.target.value; touch(); } }));
+    };
+    paintExtra();
     li.append(
       h('button', { type: 'button', class: 'grip', 'aria-label': 'Drag to reorder', title: 'Drag to reorder', onpointerdown: (e) => startDrag(e, q, li) }, icon('grip')),
-      h('span', { class: 'rank' }),
-      h('div', { class: 'afields' },
-        h('input', { id: tid, class: 'inp', type: 'text', maxlength: 80, autocomplete: 'off', 'aria-label': 'Answer', value: a.text,
-          oninput: (e) => { a.text = e.target.value; updateRanks(q); refreshHead(q); touch(); },
-          onkeydown: (e) => {
-            if (e.key === 'Enter') { e.preventDefault(); addAnswer(q, idx() + 1); }
-            else if (e.key === 'Backspace' && !a.text && !a.alts && q.answers.length > 1) {
-              e.preventDefault(); const k = idx(); q.answers.splice(k, 1); replaceCard(q); touch();
-              focusEnd('a-' + q.answers[Math.max(0, k - 1)].id + '-text');
-            } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-              e.preventDefault(); moveAnswer(q, idx(), e.key === 'ArrowUp' ? -1 : 1, tid);
-            }
-          },
-          onpaste: (e) => {
-            const text = (e.clipboardData || window.clipboardData).getData('text') || '';
-            if (!/[\r\n]/.test(text)) return;
-            const lines = text.split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*\u2022]|\d+[.)])\s*/, '').trim()).filter(Boolean);
-            if (!lines.length) return;
-            e.preventDefault();
-            let k = idx();
-            if (!a.text.trim()) a.text = lines.shift().slice(0, 80);
-            let lastId = a.id;
-            lines.forEach((l) => { const na = newAnswer(l.slice(0, 80)); q.answers.splice(++k, 0, na); lastId = na.id; });
-            replaceCard(q); touch(); focusEnd('a-' + lastId + '-text');
-          } }),
-        h('input', { id: 'a-' + a.id + '-alts', class: 'inp alt', type: 'text', maxlength: 160, autocomplete: 'off',
-          placeholder: 'Also accept: nicknames, other spellings', 'aria-label': 'Also accept, separated by commas', value: a.alts,
-          oninput: (e) => { a.alts = e.target.value; touch(); } })),
-      h('span', { class: 'pts' }),
+      h('input', { id: tid, class: 'inp atext', type: 'text', maxlength: 80, autocomplete: 'off', 'aria-label': 'Answer', value: a.text,
+        oninput: (e) => {
+          // In a hand-set list a blank row that gains text needs a tier of its own.
+          const others = q.answers.filter((x) => x !== a && x.text.trim());
+          const wasHand = others.length > 0 && others.every((x) => validTier(x.tier));
+          a.text = e.target.value;
+          if (wasHand && a.text.trim() && !validTier(a.tier)) a.tier = newRowTier(q, idx());
+          refreshQ(q); touch();
+        },
+        onkeydown: (e) => {
+          if (e.isComposing || e.keyCode === 229) return; // mid-composition keys belong to the input method
+          if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) addAnswer(q, idx() + 1); }
+          else if (e.key === 'Backspace' && !e.repeat && !a.text && !a.alts && !a.note && q.answers.length > 1) {
+            e.preventDefault(); const k = idx(); q.answers.splice(k, 1); replaceCard(q); touch();
+            focusEnd('a-' + q.answers[Math.max(0, k - 1)].id + '-text');
+          } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+            e.preventDefault(); moveAnswer(q, idx(), e.key === 'ArrowUp' ? -1 : 1, tid);
+          }
+        },
+        onpaste: (e) => {
+          const text = (e.clipboardData || window.clipboardData).getData('text') || '';
+          if (!/[\r\n]/.test(text)) return;
+          // list markers go, but "12.06.2019" and "-5 degrees" are answers, not markers
+          const lines = text.split(/\r\n|\r|\n/).map((l) => l.replace(/^\s*(?:\u2022\s*|[-*]\s+|\d+[.)]\s+)/, '').trim()).filter(Boolean);
+          if (lines.length < 2) return; // one line with a stray newline: the browser's own paste does the right thing
+          e.preventDefault();
+          const box = e.target;
+          const hand = handSet(q), own = hand && a.text.trim() ? newRowTier(q, idx() + 1) : null; // the tier of the row the list lands on
+          if (box.selectionStart === 0 && box.selectionEnd === box.value.length) a.text = ''; // pasting over the whole row replaces it
+          const tier = hand ? (own || newRowTier(q, idx())) : null;
+          let k = idx();
+          if (!a.text.trim()) { a.text = lines.shift().slice(0, 80); if (tier && !validTier(a.tier)) a.tier = tier; }
+          let lastId = a.id;
+          lines.forEach((l) => { const na = newAnswer(l.slice(0, 80), tier); q.answers.splice(++k, 0, na); lastId = na.id; });
+          replaceCard(q); touch(); focusEnd('a-' + lastId + '-text');
+        } }),
+      sel,
       h('div', { class: 'abtns' },
-        h('button', { type: 'button', class: 'icon-btn mv up', 'aria-label': 'Move up (rarer)', title: 'Move up', onclick: () => moveAnswer(q, idx(), -1) }, icon('up')),
-        h('button', { type: 'button', class: 'icon-btn mv down', 'aria-label': 'Move down (more obvious)', title: 'Move down', onclick: () => moveAnswer(q, idx(), 1) }, icon('down')),
+        h('button', { type: 'button', class: 'icon-btn mv up', 'aria-label': 'Move up', title: 'Move up', onclick: () => moveAnswer(q, idx(), -1) }, icon('up')),
+        h('button', { type: 'button', class: 'icon-btn mv down', 'aria-label': 'Move down', title: 'Move down', onclick: () => moveAnswer(q, idx(), 1) }, icon('down')),
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Remove answer', title: 'Remove answer', onclick: () => {
-          q.answers.splice(idx(), 1); replaceCard(q); refreshHead(q); touch();
-        } }, icon('x'))));
+          q.answers.splice(idx(), 1); replaceCard(q); touch();
+        } }, icon('x'))),
+      extra);
     return li;
   }
-
-  function updateRanks(q, ol) {
+  // The tier a new or moved row should take in a hand-set list: its neighbour's.
+  function neighbourTier(q, k) {
+    for (let i = k - 1; i >= 0; i--) if (q.answers[i].text.trim() && validTier(q.answers[i].tier)) return q.answers[i].tier;
+    for (let i = k + 1; i < q.answers.length; i++) if (q.answers[i].text.trim() && validTier(q.answers[i].tier)) return q.answers[i].tier;
+    return 1;
+  }
+  // A new row joins its neighbour's tier, but never crowds the top one.
+  function newRowTier(q, k) {
+    const t = neighbourTier(q, k);
+    return t === 6 && q.answers.some((x) => x.text.trim() && x.tier === 6) ? 5 : t;
+  }
+  const sortByTier = (q) => { q.answers = q.answers.map((a, i) => [a, i]).sort((x, y) => ((y[0].tier || 0) - (x[0].tier || 0)) || (x[1] - y[1])).map((x) => x[0]); };
+  // Picking a tier by hand writes the current order-based tiers onto every row first.
+  function setTier(q, a, lv) {
+    if (!validTier(lv)) { updateRows(q); return; }
+    if (!handSet(q)) {
+      const t = tiersOf(q);
+      q.answers.forEach((x, i) => { x.tier = t[x.id] || neighbourTier(q, i); });
+    }
+    a.tier = lv;
+    // blank rows ride along with the row above them
+    q.answers.forEach((x, i) => { if (!x.text.trim()) x.tier = i ? q.answers[i - 1].tier : (x.tier || lv); });
+    sortByTier(q);
+    replaceCard(q); touch();
+    const s = $('a-' + a.id + '-tier'); if (s) s.focus();
+  }
+  function updateRows(q, ol) {
     ol = ol || $('al-' + q.id); if (!ol) return;
-    const n = q.answers.filter((a) => a.text.trim()).length;
-    const rows = Array.from(ol.children);
-    let j = 0;
+    const hand = handSet(q), t = tiersOf(q), rows = Array.from(ol.children);
     rows.forEach((row, k) => {
       const a = q.answers.find((x) => x.id === row.dataset.a); if (!a) return;
-      const filled = !!a.text.trim();
-      row.querySelector('.rank').textContent = filled ? '#' + (j + 1) : '\u00B7';
-      row.querySelector('.pts').textContent = filled ? points(j, n) : '';
-      if (filled) j++;
-      row.querySelector('.inp').placeholder = k === 0 ? 'The rarest answer' : k === rows.length - 1 ? 'The most obvious answer' : 'Next rarest';
-      row.querySelector('.up').disabled = k === 0;
-      row.querySelector('.down').disabled = k === rows.length - 1;
+      const isFilled = !!a.text.trim(), sel = row.querySelector('.tier-sel');
+      sel.value = isFilled ? String(t[a.id]) : '';
+      sel.disabled = !isFilled;
+      sel.classList.toggle('auto', !hand);
+      row.querySelector('.atext').placeholder = k === 0 ? 'The one that would surprise you most' : k === rows.length - 1 ? 'The most obvious answer' : 'Next most surprising';
+      row.querySelector('.up').disabled = hand ? !isFilled || a.tier >= 6 : k === 0;
+      row.querySelector('.down').disabled = hand ? !isFilled || a.tier <= 1 : k === rows.length - 1;
+      row.querySelector('.up').title = hand ? 'Up a tier' : 'Move up';
+      row.querySelector('.down').title = hand ? 'Down a tier' : 'Move down';
     });
+    paintMode(q);
+  }
+  function updateHints(q, el) {
+    el = el || $('hints-' + q.id); if (!el) return;
+    el.replaceChildren(...qHints(q).map((t) => h('li', null, t)));
+  }
+  function updateTry(q, root) {
+    const inp = root ? root.querySelector('#try-' + CSS.escape(q.id)) : $('try-' + q.id);
+    const out = root ? root.querySelector('#tryout-' + CSS.escape(q.id)) : $('tryout-' + q.id);
+    if (!inp || !out) return;
+    const v = inp.value.trim(), pq = playableQ(q);
+    if (!v) { out.textContent = 'See how a guess would score before your partner tries it.'; return; }
+    if (!pq) { out.textContent = 'Add a question and at least one answer first.'; return; }
+    const m = matchAnswer(pq, v), a = m.idx != null && pq.answers[m.idx];
+    out.textContent = m.kind === 'exact' ? 'Locks in ' + a.text + ': ' + TIERS[a.tier].name + ', +' + TIERS[a.tier].pts + '.'
+      : m.kind === 'near' ? 'Asks \u201CDid you mean ' + a.text + '?\u201D (' + TIERS[a.tier].name + ', +' + TIERS[a.tier].pts + ' if they say yes).'
+      : m.kind === 'vague' ? 'Fits more than one answer, so they are asked to say more.'
+      : +D().seconds === 0 ? 'Not on the list. It would cost one of their ' + TRIES + ' tries.'
+      : 'Not on the list. It would cost them time and score nothing.';
   }
   function focusEnd(id) {
     const el = $(id); if (!el) return;
@@ -849,15 +1857,26 @@ p { margin: 0; }
     try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
   }
   function addAnswer(q, at) {
-    const a = newAnswer(); q.answers.splice(at, 0, a);
+    const a = newAnswer('', handSet(q) ? newRowTier(q, at) : null);
+    q.answers.splice(at, 0, a);
     replaceCard(q); touch(); focusEnd('a-' + a.id + '-text');
   }
+  // By order: swap places. By hand: step one tier up or down.
   function moveAnswer(q, k, dir, focusId) {
-    const to = k + dir; if (to < 0 || to >= q.answers.length) return;
-    const moved = q.answers.splice(k, 1)[0]; q.answers.splice(to, 0, moved);
+    const a = q.answers[k]; if (!a) return;
+    if (handSet(q)) {
+      if (!a.text.trim()) return;
+      const to = a.tier - dir; if (to < 1 || to > 6) return;
+      a.tier = to; sortByTier(q);
+    } else {
+      const to = k + dir; if (to < 0 || to >= q.answers.length) return;
+      q.answers.splice(k, 1); q.answers.splice(to, 0, a);
+    }
     replaceCard(q); touch();
-    if (focusId) focusEnd(focusId);
-    else { const row = document.querySelector('[data-a="' + moved.id + '"]'); const b = row && row.querySelector(dir < 0 ? '.up' : '.down'); if (b) (b.disabled ? row.querySelector(dir < 0 ? '.down' : '.up') : b).focus(); }
+    if (focusId) { focusEnd(focusId); return; }
+    const row = document.querySelector('[data-a="' + a.id + '"]');
+    const b = row && row.querySelector(dir < 0 ? '.up' : '.down');
+    if (b) (b.disabled ? row.querySelector(dir < 0 ? '.down' : '.up') : b).focus();
   }
   function moveQuestion(q, dir) {
     const qs = D().questions, k = qs.indexOf(q), to = k + dir;
@@ -869,6 +1888,8 @@ p { margin: 0; }
     if (e.button != null && e.button > 0) return;
     e.preventDefault();
     const list = li.parentNode;
+    const orderNow = () => Array.from(list.children).map((r) => r.dataset.a);
+    const before = orderNow().join();
     li.classList.add('dragging');
     const move = (ev) => {
       let target = null;
@@ -885,9 +1906,16 @@ p { margin: 0; }
       document.removeEventListener('pointerup', end);
       document.removeEventListener('pointercancel', end);
       li.classList.remove('dragging');
-      const order = Array.from(list.children).map((r) => r.dataset.a);
+      const hand = handSet(q), order = orderNow();
+      if (order.join() === before) return;
       q.answers.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
-      updateRanks(q); touch();
+      if (hand) {
+        // a dragged row takes the tier of the rows it lands among
+        const a = q.answers.find((x) => x.id === li.dataset.a), k = q.answers.indexOf(a);
+        if (a && a.text.trim() && q.answers.some((x) => x !== a && x.text.trim() && validTier(x.tier))) { delete a.tier; a.tier = neighbourTier(q, k); }
+        sortByTier(q); replaceCard(q);
+      } else { updateRows(q); updateHints(q); updateTry(q); }
+      touch();
     };
     document.addEventListener('pointermove', move);
     document.addEventListener('pointerup', end);
@@ -897,9 +1925,9 @@ p { margin: 0; }
   function addQuestion(prompt) {
     const q = { id: uid(), prompt: prompt || '', answers: [] };
     D().questions.push(q); S.openQ = q.id; saveUi();
-    render(true); touch();
+    render(true, true); touch();
     const card = $('qc-' + q.id);
-    if (card && card.scrollIntoView) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (card && card.scrollIntoView) card.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
     focusEnd(prompt ? 'a-' + q.answers[0].id + '-text' : 'q-' + q.id + '-prompt');
   }
   function addBlock(d) {
@@ -920,15 +1948,16 @@ p { margin: 0; }
           h('textarea', { id: 'set-intro', class: 'inp', maxlength: 280, placeholder: 'Optional. A line your partner reads before starting.', value: d.intro || '',
             oninput: (e) => { d.intro = e.target.value; touch(); } })),
         h('div', null,
-          h('label', { class: 'lab', for: 'set-tries' }, 'Tries per question'),
+          h('label', { class: 'lab', for: 'set-seconds' }, 'Clock for each question'),
           (() => {
-            const sel = h('select', { id: 'set-tries', class: 'inp', onchange: (e) => { d.tries = +e.target.value; touch(); } },
-              [1, 2, 3].map((n) => h('option', { value: n }, n === 1 ? '1 try' : n + ' tries')));
-            sel.value = String(clampTries(d.tries)); return sel;
-          })()),
+            const sel = h('select', { id: 'set-seconds', class: 'inp', onchange: (e) => { d.seconds = +e.target.value; touch(); } },
+              SECONDS.map((n) => h('option', { value: n }, n ? n + ' seconds' : 'No clock, ' + TRIES + ' tries')));
+            sel.value = String(SECONDS.includes(+d.seconds) ? +d.seconds : 25); return sel;
+          })(),
+          h('p', { class: 'hint', style: 'margin-top:6px' }, 'With a clock they can guess as often as they like until it runs out. A round they have already started keeps the clock it started with.')),
         h('label', { class: 'check', for: 'set-reveal' },
           h('input', { id: 'set-reveal', type: 'checkbox', checked: d.reveal !== false, onchange: (e) => { d.reveal = e.target.checked; touch(); } }),
-          h('span', null, 'Show the full answer list after each question', h('br'), h('span', { class: 'hint' }, 'Turn this off to keep the other answers secret for a replay.')))));
+          h('span', null, 'Show every answer once a round is finished', h('br'), h('span', { class: 'hint' }, 'Turn this off to keep the answers they missed secret.')))));
     if (S.setOpen) det.open = true;
     return det;
   }
@@ -957,15 +1986,22 @@ p { margin: 0; }
     const p = normPass(S.newPass);
     el.textContent = !p ? 'No lock: anyone with the address can read every question and answer.'
       : !canCrypt() ? 'This browser cannot encrypt here. Open the site over https to publish with a lock.'
-      : p.length < 8 ? 'Locked, but this passphrase is short. A longer phrase is harder to guess.'
-      : 'Locked. Tell your partner the passphrase yourself. It is remembered in this browser and never stored on the site.';
+      : p.length < 10 || /^[\d\s]+$/.test(p) || (!/\s/.test(p) && p.length < 16) ? 'Locked, but easy to guess. The file is public, so anyone can try passphrases against it for as long as they like. Use several unrelated words.'
+      : 'Locked. The file is public, so use several unrelated words, not a name or a date. Tell your partner the passphrase yourself. It is remembered in this browser and never stored on the site.';
   }
 
   function saveBar() {
     return h('div', { class: 'savebar' },
       h('span', { class: 'status', id: 'save-status', role: 'status' }),
-      confirmBtn('Discard changes', 'Tap again to discard', 'link', () => { S.draft = clone(data); S.newPass = S.pass; S.dirty = false; S.saveError = ''; ls.del(K_DRAFT); render(true); }),
+      confirmBtn('Discard changes', 'Tap again to discard', 'link', discard),
       h('button', { type: 'button', class: 'btn sm', id: 'save-btn', onclick: save }, HOSTED ? 'Save' : 'Publish changes'));
+  }
+  async function discard() {
+    // Go back to what the site holds now (this tab may have published since it loaded), and withdraw
+    // the file on offer: the next one has to come through Publish, which looks at the site again.
+    if (!HOSTED && !loadBlocked()) await recheck(true);
+    S.draft = clone(data); S.newPass = S.pass; S.dirty = false; S.saveError = ''; S.base = null; S.moved = false; S.sent = []; S.pubOpen = false;
+    ls.del(K_DRAFT); render(true, true);
   }
   function repoInfo() {
     const m = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname);
@@ -992,6 +2028,8 @@ p { margin: 0; }
     const copy = h('button', { type: 'button', class: 'btn sm', id: 'pub-copy', disabled: true, onclick: async () => {
       if (!pubFile) return;
       rememberPass(normPass(S.newPass));
+      // Remember what was handed over, so finding exactly this on the site later is not "someone else changed it".
+      S.sent = S.sent.concat(hashId('s', ser(S.draft || data))).slice(-6); storeDraft();
       try { await navigator.clipboard.writeText(pubFile); copy.textContent = 'Copied'; setTimeout(() => { if (pubFile) copy.textContent = 'Copy questions file'; }, 1800); }
       catch (e) { box.value = pubFile; box.hidden = false; box.focus(); box.select(); }
     } }, 'Preparing\u2026');
@@ -1010,10 +2048,12 @@ p { margin: 0; }
   }
   function updateSaveBar() {
     const st = $('save-status'); if (!st) return;
+    const blocked = !HOSTED && loadBlocked();
     st.textContent = S.saving ? 'Saving\u2026' : S.saveError ? S.saveError
+      : blocked ? 'Publishing is off until the questions load'
       : S.dirty ? (HOSTED ? 'Unsaved changes' : 'Changes not on the site yet')
-      : S.saved ? 'Saved' : HOSTED ? 'No unsaved changes' : 'The site is up to date';
-    $('save-btn').disabled = !S.dirty || S.saving;
+      : S.saved ? 'Saved' : HOSTED ? 'No unsaved changes' : S.load === 'missing' ? 'Nothing on the site yet' : S.load === 'local' ? 'Opened from a file' : 'The site is up to date';
+    $('save-btn').disabled = !S.dirty || S.saving || blocked;
     st.parentNode.querySelector('.link').hidden = !S.dirty || S.saving;
   }
 
@@ -1036,9 +2076,38 @@ p { margin: 0; }
   const use = (name) => (window.claude && window.claude.use ? Promise.resolve(window.claude.use(name)).catch(() => null) : Promise.resolve(null));
   const artifactP = use('artifact');
 
+  async function recheck(fresh) {
+    if (location.protocol === 'file:') return;
+    try {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 5000);
+      const res = await fetch('questions.json', { cache: 'no-store', signal: ctl.signal });
+      const text = res.ok ? await res.text() : '';
+      clearTimeout(timer);
+      if (!res.ok) return;
+      let raw = JSON.parse(text), pass = S.pass;
+      if (raw && raw.locked && raw.data) {
+        // fresh (a discard): the lock may be one this tab handed over since it loaded
+        let obj = null;
+        for (const p of (fresh ? [S.pass].concat(knownPasses()) : [S.pass])) { try { obj = await unlockData(raw, p); pass = p; break; } catch (e) {} }
+        if (!obj) return;
+        raw = obj;
+      } else if (fresh) pass = '';
+      if (S.load === 'missing') S.load = 'ok';
+      const now = adopt(raw), t = ser(now);
+      if (t === ser(data) && pass === S.pass) return;
+      data = now; S.pass = pass;
+      if (S.sent.includes(hashId('s', t))) S.base = t; else S.moved = true;
+      S.dirty = isDirty(); storeDraft(); render(true, true);
+    } catch (e) {}
+  }
   async function save() {
     if (!S.dirty || S.saving) return;
+    if (!HOSTED && loadBlocked()) return;
     if (!HOSTED) {
+      // This tab may have been open a while: look at the site once more before offering a file to paste over it.
+      await recheck();
+      if (S.moved) { window.scrollTo(0, 0); return; }
+      if (!S.dirty) return;
       S.pubOpen = true;
       if (!$('pub-panel')) $('save-btn').parentNode.before(publishPanel());
       $('pub-panel').scrollIntoView({ block: 'center' });
@@ -1046,19 +2115,28 @@ p { margin: 0; }
       return;
     }
     S.saving = true; S.saveError = ''; updateSaveBar();
-    const fail = (msg) => { S.saving = false; S.saveError = msg; ls.set(K_DRAFT, { draft: S.draft }); updateSaveBar(); };
+    const fail = (msg) => { S.saving = false; S.saveError = msg; storeDraft(); updateSaveBar(); };
     const art = await artifactP;
     if (!art) { fail('Saving is not available in this view. Your changes are kept in this browser.'); return; }
     const next = clean(S.draft); next.rev = (data.rev | 0) + 1;
-    ls.set(K_DRAFT, { draft: S.draft, pending: next.rev });
+    ls.set(K_DRAFT, { draft: S.draft, base: S.base, pending: next.rev });
     saveUi({ y: window.scrollY });
     try {
       await art.publish(buildDocument(next));
-      data = next; S.draft = clone(next); S.dirty = false; S.saving = false; S.saved = true;
-      ls.del(K_DRAFT); updateSaveBar();
+      // The editor on screen keeps working on S.draft, so it must stay the same object:
+      // anything typed while the save was in flight is simply the next unsaved change.
+      data = adopt(next); S.saving = false; S.moved = false;
+      S.dirty = isDirty(); S.saved = !S.dirty; S.base = S.dirty ? ser(data) : null;
+      storeDraft(); updateSaveBar();
     } catch (err) {
       const code = err && err.code;
-      if (code === 'conflict') return; // the page is reloading to the newer version; the draft is kept
+      if (code === 'conflict') {
+        // A newer version was saved elsewhere and the page is about to reload onto it. Keep the
+        // draft as plain unsaved changes, and do not leave the bar stuck if no reload comes.
+        ls.set(K_DRAFT, { draft: S.draft, base: S.base });
+        setTimeout(() => { if (S.saving) fail('A newer version was saved elsewhere. Reload to see it; your changes are kept in this browser.'); }, 4000);
+        return;
+      }
       fail(code === 'too_large' ? 'That is too much text to save. Shorten some answers and try again.'
         : code === 'rate_limited' ? 'Saved too many times in a row. Wait a minute and try again.'
         : /^(not_writer|not_granted|not_declared|consent_required|capability_disabled|capability_removed)$/.test(code || '') ? 'You cannot save changes to this page from this view. Your changes are kept in this browser.'
@@ -1072,29 +2150,43 @@ p { margin: 0; }
     S.view = v; S.auto = false; saveUi();
     const name = v === 'edit' ? 'questions' : 'play';
     if (location.hash.slice(1) !== name) { try { location.hash = name; } catch (e) {} }
-    render(true);
+    render(true, true);
     window.scrollTo(0, 0);
   }
   function renderHeader() {
-    const brand = $('brand'); let tabs = $('tabs');
+    const brand = $('brand'); let tabs = $('tabs'), mute = $('mute');
+    if (!mute) {
+      mute = h('button', { type: 'button', class: 'mute', id: 'mute', onclick: () => {
+        snd.on = !snd.on; ls.set(K_SOUND, snd.on ? 1 : 0); renderHeader(); if (snd.on) sfx.ask();
+      } });
+      brand.after(mute);
+    }
+    mute.textContent = snd.on ? 'Sound on' : 'Sound off';
+    mute.setAttribute('aria-pressed', String(snd.on));
     if (!S.canEdit) { if (tabs) tabs.remove(); return; }
     if (!tabs) {
       tabs = h('nav', { id: 'tabs', class: 'tabs', 'aria-label': 'Mode' },
         h('button', { type: 'button', 'data-v': 'edit', onclick: () => setView('edit') }, 'Questions'),
         h('button', { type: 'button', 'data-v': 'play', onclick: () => setView('play') }, 'Play'));
-      brand.after(tabs);
+      mute.after(tabs);
     }
     for (const b of tabs.children) b.setAttribute('aria-pressed', String(b.dataset.v === S.view));
   }
-  function render(interactive) {
+  // While a question is live its card must not be rebuilt (that would drop the keyboard
+  // and the typed text), so background re-renders wait unless they are forced.
+  function render(interactive, force) {
     if (S.view === 'edit' && !S.canEdit) S.view = 'play';
     renderHeader();
+    if (!force && live && !live.done && S.view === 'play' && live.card && live.card.isConnected) return;
+    teardownLive();
     const main = $('view');
     main.replaceChildren(S.view === 'edit' ? editView() : playView());
-    if (S.view === 'edit') updateSaveBar();
-    else if (interactive) { const f = $('guess') || $('next-btn'); if (f) f.focus(); }
+    document.body.classList.toggle('in-question', S.view === 'play' && !!(live && live.input));
+    document.documentElement.classList.toggle('editing', S.view === 'edit');
+    if (S.view === 'edit') { updateSaveBar(); return; }
+    if (live && live.input) { live.input.focus({ preventScroll: !interactive }); return; }
+    if (interactive && $('again-btn')) $('again-btn').focus();
   }
-
   function shell(content) {
     $('app').replaceChildren(
       h('claude-header', { class: 'top', id: 'top' }, h('span', { class: 'brand', id: 'brand' }, 'Remember ', h('i', null, 'when'))),
@@ -1104,21 +2196,32 @@ p { margin: 0; }
     hd = hd || {};
     if (S.locked) { shell(lockCard(() => start(hd))); return; }
     const ui = hd.ui || ss.get(K_UI) || {};
-    const p = hd.play || ls.get(K_PLAY);
-    if (p && typeof p === 'object' && p.results && typeof p.results === 'object') {
-      S.play = { started: !!p.started, results: p.results, showing: p.showing || null, cur: p.cur && Array.isArray(p.cur.misses) ? p.cur : null };
-    }
-    const sd = hd.draft ? { draft: hd.draft } : ls.get(K_DRAFT);
+    const sd = hd.draft ? { draft: hd.draft, base: hd.base } : ls.get(K_DRAFT);
     S.newPass = S.pass;
-    if (sd && sd.draft && Array.isArray(sd.draft.questions) && !(sd.pending && (data.rev | 0) >= sd.pending)) {
-      S.draft = sd.draft;
-      if (!HOSTED && typeof sd.pass === 'string') S.newPass = sd.pass;
+    if (sd && typeof sd === 'object' && sd.draft && Array.isArray(sd.draft.questions) && !(sd.pending && (data.rev | 0) >= sd.pending)) {
+      S.draft = adopt(sd.draft);
+      // A passphrase held in a draft counts only if it was a change from the lock in force when it was
+      // typed. A draft begun before the site was locked must never publish the questions unlocked.
+      // (A draft from the first version has no basePass: its passphrase is kept only while the site has no lock.)
+      if (!HOSTED && typeof sd.pass === 'string' && (typeof sd.basePass === 'string' ? normPass(sd.pass) !== sd.basePass : !S.pass && !!normPass(sd.pass))) S.newPass = sd.pass;
       S.dirty = isDirty();
+      if (S.dirty) {
+        const now = ser(data);
+        S.base = typeof sd.base === 'string' ? sd.base : now;
+        S.sent = Array.isArray(sd.sent) ? sd.sent.filter((x) => typeof x === 'string') : [];
+        if (S.sent.includes(hashId('s', now))) S.base = now; // the site now holds a file this draft handed over
+        S.moved = S.base !== now;
+      }
     }
-    if (!S.dirty) { S.draft = null; S.newPass = S.pass; ls.del(K_DRAFT); }
+    if (!S.dirty) { S.draft = null; S.newPass = S.pass; S.base = null; S.moved = false; ls.del(K_DRAFT); }
     const hash = location.hash.slice(1);
-    if (!HOSTED && hash === 'questions') ls.set(K_AUTHOR, 1);
-    S.canEdit = ls.get(K_AUTHOR) === 1;
+    if (!HOSTED && hash === 'questions') authorStore.set(K_AUTHOR, 1);
+    // An editing tab always carries #questions or #play. The plain address is the game, in any tab.
+    else if (!HOSTED && hash !== 'play') { ss.del(K_AUTHOR); delete ui.view; }
+    S.canEdit = authorStore.get(K_AUTHOR) === 1;
+    S.play = loadPlay(hd.play && hd.canEdit === S.canEdit ? hd.play : null);
+    // The page was reloaded under a live question by the author's save: hold the clock.
+    if (hd.play && S.play.cur && S.play.cur.secs && hd.remaining > 0) S.play.cur.paused = hd.remaining;
     if (hash === 'questions' || hash === 'play') { S.view = hash === 'questions' ? 'edit' : 'play'; S.auto = false; }
     else if (ui.view) { S.view = ui.view; S.auto = false; }
     else S.view = S.canEdit ? 'edit' : 'play';
@@ -1126,32 +2229,55 @@ p { margin: 0; }
     S.openQ = ui.openQ !== undefined ? ui.openQ : (data.questions[0] || {}).id || null;
 
     shell(null);
-    render(false);
+    render(false, true);
     if (ui.y) { window.scrollTo(0, ui.y); saveUi(); }
-    S.booting = false;
 
     window.addEventListener('hashchange', () => {
       const name = location.hash.slice(1);
-      if (!HOSTED && name === 'questions' && !S.canEdit) { ls.set(K_AUTHOR, 1); S.canEdit = true; }
+      if (!HOSTED && name === 'questions' && !S.canEdit) { authorStore.set(K_AUTHOR, 1); S.canEdit = true; teardownLive(); S.play = loadPlay(); }
       const v = name === 'questions' ? 'edit' : name === 'play' ? 'play' : null;
-      if (v && v !== S.view && (v !== 'edit' || S.canEdit)) { S.view = v; S.auto = false; saveUi(); render(true); }
+      if (v && v !== S.view && (v !== 'edit' || S.canEdit)) { S.view = v; S.auto = false; saveUi(); render(true, true); }
     });
 
     use('user').then(async (u) => {
       let can = null;
       if (u) { try { can = await u.canEdit(); } catch (e) {} }
       if (can !== true && can !== false) return;
-      if (can) ls.set(K_AUTHOR, 1); else ls.del(K_AUTHOR);
+      if (can) authorStore.set(K_AUTHOR, 1); else authorStore.del(K_AUTHOR);
       if (can === S.canEdit) return;
+      teardownLive();
       S.canEdit = can;
+      S.play = loadPlay();
       if (can && (S.auto || wantEdit)) S.view = 'edit';
-      render(false);
+      render(false, true);
     });
   }
 
   const hot = window.claude && window.claude.hot;
-  try { if (hot && hot.snapshot) hot.snapshot(() => ({ ui: { view: S.view, openQ: S.openQ }, draft: S.dirty ? S.draft : null, play: S.play })); } catch (e) {}
-  const boot = (d) => loadData().then(() => start(d));
+  try {
+    if (hot && hot.snapshot) hot.snapshot(() => {
+      const c = S.play.cur;
+      if (c && live && live.input) c.draft = live.input.value;
+      return {
+        ui: { view: S.view, openQ: S.openQ }, draft: S.dirty ? S.draft : null, base: S.base, play: S.play, canEdit: S.canEdit,
+        remaining: c && c.secs && !c.away && c.paused == null ? Math.max(0, c.deadline - Math.max(Date.now(), c.liveAt)) : (c && c.paused) || 0
+      };
+    });
+  } catch (e) {}
+  // Whatever goes wrong while starting, never leave a blank page: offer a way out that keeps the passphrase.
+  function crash(err) {
+    try { console.error(err); } catch (e) {}
+    try {
+      shell(h('section', { class: 'ticket' }, stubRow('Admit two', 'Stuck'),
+        h('div', { class: 'ticket-body' },
+          h('h1', { class: 'prompt' }, 'Something went wrong starting the game'),
+          h('p', { class: 'lede' }, 'Try again first. If it keeps happening, the game data saved in this browser is damaged; resetting clears your progress and any unpublished edits on this browser, nothing else.'),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, 'Try again'),
+            confirmBtn('Reset the game on this browser', 'Tap again to reset', 'link', () => { [K_PLAY, K_PREVIEW, K_DRAFT].forEach(ls.del); ss.del(K_UI); location.reload(); })))));
+    } catch (e) {}
+  }
+  const boot = (d) => loadData().then(() => start(d)).catch(crash);
   if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
 })();
 </script>
