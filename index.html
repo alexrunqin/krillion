@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Remember when</title>
+<meta name="robots" content="noindex">
 <meta name="claude:search" content="Remember when is a two-person memory trivia game for couples. One person writes questions such as Name a place we've eaten together and ranks the accepted answers from rarest to most obvious. The other person types an answer to each question and scores more points for rarer memories. It has a question editor with drag-to-reorder answer lists and a ticket-stub look, in the style of rarity-scored trivia and newlywed quizzes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link id="app-fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Martian+Mono:wght@400;600&family=Schibsted+Grotesk:wght@400;500;700&display=swap">
@@ -255,6 +256,13 @@ p { margin: 0; }
 .savebar .link:hover { opacity: 1; color: var(--paper); }
 .savebar .btn:disabled { background: transparent; color: var(--paper); border-color: color-mix(in srgb, var(--paper) 35%, transparent); opacity: .6; }
 
+.pub { margin-top: 20px; background: var(--card); border: 2px solid var(--stamp); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.pub h2 { font: 700 20px/1.2 var(--display); font-stretch: 85%; }
+.pub ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; }
+.pub a { color: var(--stamp); font-weight: 700; }
+.pub .link { align-self: flex-start; }
+.pub .copybox { margin-top: 8px; font: 400 12px/1.4 var(--mono); }
+
 @media (max-width: 560px) {
   .ticket-body { padding: 24px 18px 22px; }
   .stub { padding-left: 18px; padding-right: 18px; }
@@ -327,10 +335,38 @@ p { margin: 0; }
 
   /* ---------- data ---------- */
   const DEFAULTS = { v: 1, rev: 0, intro: '', tries: 3, reveal: true, questions: [] };
+  // Two homes. As a Claude artifact the questions are embedded in this page and
+  // Save republishes it. As a plain website (GitHub Pages) they come from
+  // questions.json beside the page, and the editor hands that file back to commit.
+  const HOSTED = !!(window.claude && window.claude.use);
+  function adopt(raw) {
+    const d = Object.assign({}, DEFAULTS, raw && typeof raw === 'object' ? raw : {});
+    d.questions = (Array.isArray(d.questions) ? d.questions : []).filter((q) => q && typeof q === 'object').map((q, i) => {
+      const qid = String(q.id || 'q' + (i + 1));
+      return {
+        id: qid,
+        prompt: String(q.prompt || ''),
+        answers: (Array.isArray(q.answers) ? q.answers : []).map((a, k) => {
+          if (typeof a === 'string') a = { text: a };
+          a = a && typeof a === 'object' ? a : {};
+          return { id: String(a.id || qid + 'a' + (k + 1)), text: String(a.text || ''), alts: Array.isArray(a.alts) ? a.alts.join(', ') : String(a.alts || '') };
+        })
+      };
+    });
+    return d;
+  }
   let data;
-  try { data = Object.assign({}, DEFAULTS, JSON.parse($('game-data').textContent)); }
-  catch (e) { data = clone(DEFAULTS); }
-  if (!Array.isArray(data.questions)) data.questions = [];
+  try { data = adopt(JSON.parse($('game-data').textContent)); }
+  catch (e) { data = adopt(null); }
+  async function loadData() {
+    if (HOSTED) return;
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
+      const res = await fetch('questions.json', { cache: 'no-store', signal: ctl.signal });
+      clearTimeout(t);
+      if (res.ok) data = adopt(await res.json());
+    } catch (e) {}
+  }
 
   const SUGGESTIONS = [
     "Name a place we've eaten together",
@@ -346,7 +382,7 @@ p { margin: 0; }
   const S = {
     view: 'play', auto: true, canEdit: false,
     draft: null, dirty: false, saving: false, saveError: '', saved: false,
-    openQ: null, setOpen: false,
+    openQ: null, setOpen: false, pubOpen: false,
     play: { started: false, results: {}, showing: null, cur: null },
     booting: true
   };
@@ -605,7 +641,7 @@ p { margin: 0; }
       h('header', { class: 'ed-intro' },
         h('h1', null, 'Your questions'),
         h('p', null, 'For each question, list every answer you will accept, rarest memory first. The top row scores 100 points and each row below it scores less.')),
-      list, addBlock(d), settingsBlock(d), saveBar());
+      list, addBlock(d), settingsBlock(d), S.pubOpen ? publishPanel() : null, saveBar());
   }
   function rerenderList() {
     const list = $('qlist'); if (!list) return;
@@ -813,11 +849,38 @@ p { margin: 0; }
     return h('div', { class: 'savebar' },
       h('span', { class: 'status', id: 'save-status', role: 'status' }),
       confirmBtn('Discard changes', 'Tap again to discard', 'link', () => { S.draft = clone(data); S.dirty = false; S.saveError = ''; ls.del(K_DRAFT); render(true); }),
-      h('button', { type: 'button', class: 'btn sm', id: 'save-btn', onclick: save }, 'Save'));
+      h('button', { type: 'button', class: 'btn sm', id: 'save-btn', onclick: save }, HOSTED ? 'Save' : 'Publish changes'));
+  }
+  function repoInfo() {
+    const m = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname);
+    if (!m) return null;
+    const seg = location.pathname.split('/').filter(Boolean)[0];
+    return { owner: m[1], repo: seg && !/\.html?$/i.test(seg) ? seg : m[1] + '.github.io' };
+  }
+  function publishPanel() {
+    const text = () => JSON.stringify(clean(S.draft || data), null, 2) + '\n';
+    const info = repoInfo();
+    const box = h('textarea', { id: 'pub-box', class: 'inp copybox', readonly: true, hidden: true, rows: 8, 'aria-label': 'Questions file' });
+    const copy = h('button', { type: 'button', class: 'btn sm', id: 'pub-copy', onclick: async () => {
+      try { await navigator.clipboard.writeText(text()); copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy questions file'; }, 1800); }
+      catch (e) { box.value = text(); box.hidden = false; box.focus(); box.select(); }
+    } }, 'Copy questions file');
+    return h('section', { class: 'pub', id: 'pub-panel', 'aria-labelledby': 'pub-title' },
+      h('h2', { id: 'pub-title' }, 'Put your changes on the site'),
+      h('ol', null,
+        h('li', null, copy, box),
+        info
+          ? h('li', null, h('a', { href: 'https://github.com/' + info.owner + '/' + info.repo + '/edit/main/questions.json', target: '_blank', rel: 'noopener' }, 'Open questions.json on GitHub'),
+              '. Select everything in the file, paste over it, and press Commit changes.')
+          : h('li', null, 'Replace the contents of questions.json in the repository with what you copied, and commit.'),
+        h('li', null, 'The site updates about a minute later. Reload this page to check.')),
+      h('button', { type: 'button', class: 'link', onclick: () => { S.pubOpen = false; const p = $('pub-panel'); if (p) p.remove(); } }, 'Close'));
   }
   function updateSaveBar() {
     const st = $('save-status'); if (!st) return;
-    st.textContent = S.saving ? 'Saving\u2026' : S.saveError ? S.saveError : S.dirty ? 'Unsaved changes' : S.saved ? 'Saved' : 'No unsaved changes';
+    st.textContent = S.saving ? 'Saving\u2026' : S.saveError ? S.saveError
+      : S.dirty ? (HOSTED ? 'Unsaved changes' : 'Changes not on the site yet')
+      : S.saved ? 'Saved' : HOSTED ? 'No unsaved changes' : 'The site is up to date';
     $('save-btn').disabled = !S.dirty || S.saving;
     st.parentNode.querySelector('.link').hidden = !S.dirty || S.saving;
   }
@@ -830,7 +893,7 @@ p { margin: 0; }
     const json = JSON.stringify(d).replace(/</g, '\\u003c');
     return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
-      '<title>' + esc(document.title || 'Remember when') + '</title>\n' +
+      '<title>' + esc(document.title || 'Remember when') + '</title>\n<meta name="robots" content="noindex">\n' +
       (search ? '<meta name="claude:search" content="' + esc(search.getAttribute('content')) + '">\n' : '') +
       '<link rel="preconnect" href="https://fonts.googleapis.com">\n' +
       (fonts ? '<link id="app-fonts" rel="stylesheet" href="' + esc(fonts.getAttribute('href')) + '">\n' : '') +
@@ -843,6 +906,13 @@ p { margin: 0; }
 
   async function save() {
     if (!S.dirty || S.saving) return;
+    if (!HOSTED) {
+      S.pubOpen = true;
+      if (!$('pub-panel')) $('save-btn').parentNode.before(publishPanel());
+      $('pub-panel').scrollIntoView({ block: 'center' });
+      $('pub-copy').focus();
+      return;
+    }
     S.saving = true; S.saveError = ''; updateSaveBar();
     const fail = (msg) => { S.saving = false; S.saveError = msg; ls.set(K_DRAFT, { draft: S.draft }); updateSaveBar(); };
     const art = await artifactP;
@@ -905,8 +975,9 @@ p { margin: 0; }
       S.draft = sd.draft; S.dirty = ser(S.draft) !== ser(data);
     }
     if (!S.dirty) { S.draft = null; ls.del(K_DRAFT); }
-    S.canEdit = ls.get(K_AUTHOR) === 1;
     const hash = location.hash.slice(1);
+    if (!HOSTED && hash === 'questions') ls.set(K_AUTHOR, 1);
+    S.canEdit = ls.get(K_AUTHOR) === 1;
     if (hash === 'questions' || hash === 'play') { S.view = hash === 'questions' ? 'edit' : 'play'; S.auto = false; }
     else if (ui.view) { S.view = ui.view; S.auto = false; }
     else S.view = S.canEdit ? 'edit' : 'play';
@@ -922,6 +993,7 @@ p { margin: 0; }
 
     window.addEventListener('hashchange', () => {
       const name = location.hash.slice(1);
+      if (!HOSTED && name === 'questions' && !S.canEdit) { ls.set(K_AUTHOR, 1); S.canEdit = true; }
       const v = name === 'questions' ? 'edit' : name === 'play' ? 'play' : null;
       if (v && v !== S.view && (v !== 'edit' || S.canEdit)) { S.view = v; S.auto = false; saveUi(); render(true); }
     });
@@ -940,7 +1012,8 @@ p { margin: 0; }
 
   const hot = window.claude && window.claude.hot;
   try { if (hot && hot.snapshot) hot.snapshot(() => ({ ui: { view: S.view, openQ: S.openQ }, draft: S.dirty ? S.draft : null, play: S.play })); } catch (e) {}
-  if (hot && hot.ready) hot.ready((d) => start(d)); else start(hot && hot.data);
+  const boot = (d) => loadData().then(() => start(d));
+  if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
 })();
 </script>
 </body>

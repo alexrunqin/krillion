@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "intro": "",
+  "tries": 3,
+  "reveal": true,
+  "questions": [
+    {
+      "id": "q1",
+      "prompt": "Name a place we've eaten together",
+      "answers": []
+    },
+    {
+      "id": "q2",
+      "prompt": "Name a place we've visited",
+      "answers": []
+    }
+  ]
+}
