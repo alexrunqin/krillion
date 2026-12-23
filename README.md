@@ -10,7 +10,7 @@ A two-person memory trivia game for couples. One of you writes the questions and
 - The first answer on the list locks. A near miss (a typo, a plural, part of the name) is asked back as "Did you mean …?" and locks only when confirmed.
 - Whatever is in the box when the clock hits zero is handed in: an answer on the list counts, and a near miss is asked back one last time.
 - If the clock runs out while the page is in the background or closed, that question gets one more go. The results mark it as a second go.
-- The tier is hidden until the answer locks. Then it is stamped and added to the score.
+- The tier is hidden until the answer locks. Then the answer climbs a ladder of the six tiers, stops on its own, and the points are added to the score. A meter beside the game tracks the round's total.
 - When the round is over you see every answer you could have given, and can copy a results row to send back:
 
 ```
@@ -38,9 +38,16 @@ An answer that is not on the list scores 0, so the list should include the obvio
 
 ## Files
 
-- `index.html`: the whole app in one file (styles and script).
+- `index.html`: the whole app in one file (styles, script, pixel art and typefaces). It loads nothing from other sites.
 - `questions.json`: the questions and ranked answers the website serves.
 - `.nojekyll`: tells GitHub Pages to serve the files as they are.
+- `OFL.txt`: the licence of the three typefaces embedded in `index.html`.
+
+## Look and credits
+
+The game has a retro pixel-arcade look: a night city under the stars, a title scene, a score meter and hearts in the colour of each tier. The pixel art was drawn for this game.
+
+The typefaces are Press Start 2P, Silkscreen and Jersey 10, each under the SIL Open Font License 1.1. Their copyright notices and the licence text are in `OFL.txt`.
 
 ## On GitHub Pages
 
