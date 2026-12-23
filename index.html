@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Remember when</title>
+<meta name="claude:search" content="Remember when is a two-person memory trivia game for couples. One person writes questions such as Name a place we've eaten together and ranks the accepted answers from rarest to most obvious. The other person types an answer to each question and scores more points for rarer memories. It has a question editor with drag-to-reorder answer lists and a ticket-stub look, in the style of rarity-scored trivia and newlywed quizzes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link id="app-fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Martian+Mono:wght@400;600&family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<style id="app-css">
+:root {
+  /* Layout: one 720px column. A question is a ticket stub with a tear line;
+     raspberry carries rarity, blue ink is the rubber stamp that scores it. */
+  --paper: #f4eef1;
+  --card: #fffdfe;
+  --ink: #26152b;
+  --muted: #73627a;
+  --line: #e0d2da;
+  --accent: #cb1c57;
+  --on-accent: #ffffff;
+  --wash: #fbe5ec;
+  --stamp: #2f40c2;
+  --shadow: rgba(38, 21, 43, .28);
+  --display: "Bricolage Grotesque", "Arial Narrow", system-ui, sans-serif;
+  --body: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Martian Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #1a1220;
+    --card: #271a2e;
+    --ink: #f5eaf1;
+    --muted: #b3a0b8;
+    --line: #402e48;
+    --accent: #ff5f92;
+    --on-accent: #2b0a18;
+    --wash: #3d1b2d;
+    --stamp: #98a6ff;
+    --shadow: rgba(0, 0, 0, .55);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #1a1220;
+  --card: #271a2e;
+  --ink: #f5eaf1;
+  --muted: #b3a0b8;
+  --line: #402e48;
+  --accent: #ff5f92;
+  --on-accent: #2b0a18;
+  --wash: #3d1b2d;
+  --stamp: #98a6ff;
+  --shadow: rgba(0, 0, 0, .55);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 16px/1.5 var(--body);
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--stamp); outline-offset: 2px; }
+h1, h2 { text-wrap: balance; margin: 0; }
+p { margin: 0; }
+
+#app { max-width: 720px; margin: 0 auto; padding: 0 16px 120px; }
+
+/* Header */
+.top {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px;
+  padding: 16px 0 14px;
+  --claude-color: var(--ink);
+  --claude-background: transparent;
+  --claude-font-family: var(--body);
+}
+.brand {
+  font: 800 20px/1 var(--display); font-stretch: 78%;
+  letter-spacing: -.01em; margin-right: auto;
+}
+.brand i { font-style: normal; color: var(--accent); }
+.tabs { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
+.tabs button {
+  border: 0; background: none; padding: 6px 14px; border-radius: 999px;
+  font-size: 14px; font-weight: 500; color: var(--muted);
+}
+.tabs button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+
+/* Shared controls */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border: 2px solid var(--accent); background: var(--accent); color: var(--on-accent);
+  padding: 11px 20px; border-radius: 12px; font-weight: 700; font-size: 16px; line-height: 1.2;
+}
+.btn:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: .45; cursor: default; filter: none; }
+.btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); font-weight: 500; }
+.btn.ghost:hover { border-color: var(--muted); filter: none; }
+.btn.sm { padding: 7px 12px; font-size: 14px; border-radius: 10px; }
+.btn.armed { border-color: var(--accent); color: var(--accent); }
+.link { border: 0; background: none; padding: 4px 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
+.link:hover { color: var(--ink); }
+.inp {
+  width: 100%; min-width: 0; border: 1.5px solid var(--line); background: var(--card);
+  border-radius: 10px; padding: 9px 12px; font-size: 16px; line-height: 1.3;
+}
+.inp::placeholder { color: var(--muted); opacity: .75; }
+.inp:focus { outline: none; border-color: var(--stamp); box-shadow: 0 0 0 3px color-mix(in srgb, var(--stamp) 22%, transparent); }
+.inp.big { padding: 13px 14px; font-size: 18px; font-weight: 500; }
+.lab, .cap, .stub, .rank, .pts, .qnum, .kicker {
+  font-family: var(--mono); text-transform: uppercase; letter-spacing: .1em; font-size: 11px; line-height: 1.2;
+}
+.lab { display: block; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+.hint { color: var(--muted); font-size: 14px; }
+.note { background: var(--wash); border-radius: 10px; padding: 8px 12px; font-size: 14px; margin-bottom: 14px; }
+.ico { display: inline-flex; width: 16px; height: 16px; flex: none; }
+.ico svg { width: 100%; height: 100%; }
+
+/* Ticket (play) */
+.ticket { background: var(--card); border-radius: 18px; box-shadow: 0 22px 44px -30px var(--shadow), 0 0 0 1px var(--line); position: relative; }
+.stub {
+  display: flex; justify-content: space-between; gap: 12px; padding: 15px 24px 14px;
+  color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums;
+  border-bottom: 2px dashed var(--line); position: relative;
+}
+.stub::before, .stub::after {
+  content: ""; position: absolute; bottom: -11px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--paper); box-shadow: inset 0 0 0 1px var(--line);
+}
+.stub::before { left: -10px; clip-path: inset(0 0 0 50%); }
+.stub::after { right: -10px; clip-path: inset(0 50% 0 0); }
+.ticket-body { padding: 28px 24px 26px; display: flex; flex-direction: column; gap: 20px; }
+.prompt { font: 800 clamp(30px, 7vw, 44px)/1.04 var(--display); font-stretch: 80%; letter-spacing: -.02em; }
+.prompt.small { font-size: clamp(20px, 4.5vw, 24px); color: var(--muted); }
+.hero-title { font: 800 clamp(48px, 13vw, 84px)/.9 var(--display); font-stretch: 75%; letter-spacing: -.03em; }
+.hero-title i { font-style: normal; color: var(--accent); }
+.lede { font-size: 18px; max-width: 34em; }
+.from-note { border-left: 4px solid var(--accent); padding: 4px 0 4px 14px; font-size: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.facts li { border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 14px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.guess-row { display: flex; gap: 10px; }
+.guess-row .inp { flex: 1; }
+.pips { display: inline-flex; gap: 5px; vertical-align: middle; margin-left: 6px; }
+.pips span { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.pips span.on { background: var(--accent); border-color: var(--accent); }
+.misses { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.misses li { text-decoration: line-through; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; padding: 2px 9px; font-size: 14px; overflow-wrap: anywhere; }
+.feedback { color: var(--accent); font-weight: 500; min-height: 1.5em; }
+
+.stamp-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 26px; }
+.stamp {
+  display: inline-flex; flex-direction: column; align-items: center; gap: 6px; flex: none;
+  padding: 10px 18px 9px; border: 3px solid var(--stamp); border-radius: 12px; color: var(--stamp);
+  transform: rotate(-6deg); font: 600 11px/1 var(--mono); text-transform: uppercase; letter-spacing: .12em;
+  animation: thunk .3s cubic-bezier(.2, .9, .3, 1.25) both;
+}
+.stamp b { font: 800 46px/.9 var(--display); font-stretch: 78%; letter-spacing: -.02em; }
+.stamp.miss { color: var(--muted); border-color: var(--muted); border-style: dashed; }
+@keyframes thunk { from { transform: rotate(-6deg) scale(1.7); opacity: 0; } to { transform: rotate(-6deg) scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .stamp { animation: none; } }
+.verdict { font-size: 18px; flex: 1 1 220px; overflow-wrap: anywhere; }
+.verdict b { font-weight: 700; }
+
+.ladder { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.ladder li { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: baseline; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+.ladder .rank { color: var(--muted); }
+.ladder .pts { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ladder .txt { overflow-wrap: anywhere; }
+.ladder li.hit { background: var(--wash); font-weight: 700; }
+.ladder li.hit .rank, .ladder li.hit .pts { color: var(--accent); }
+
+.total { font: 800 clamp(56px, 16vw, 96px)/.9 var(--display); font-stretch: 75%; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.total small { font-size: .36em; color: var(--muted); letter-spacing: 0; }
+.recap { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.recap li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.recap .q { grid-column: 1 / -1; color: var(--muted); font-size: 14px; }
+.recap .a { font-weight: 700; overflow-wrap: anywhere; }
+.recap .a.none { font-weight: 400; color: var(--muted); }
+.recap .pts { color: var(--accent); align-self: center; }
+.copybox { width: 100%; min-height: 120px; }
+
+/* Editor */
+.ed-intro { padding: 10px 0 18px; display: flex; flex-direction: column; gap: 8px; }
+.ed-intro h1 { font: 800 clamp(32px, 8vw, 44px)/1 var(--display); font-stretch: 78%; letter-spacing: -.02em; }
+.ed-intro p { max-width: 36em; color: var(--muted); }
+.qlist { display: flex; flex-direction: column; gap: 10px; }
+.qcard { background: var(--card); border-radius: 14px; box-shadow: 0 0 0 1px var(--line); }
+.qcard.open { box-shadow: 0 0 0 1.5px var(--ink), 0 18px 36px -28px var(--shadow); }
+.qhead {
+  display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 12px;
+  width: 100%; border: 0; background: none; text-align: left; padding: 14px 16px; border-radius: 14px;
+}
+.qnum { color: var(--accent); font-weight: 600; }
+.qtitle { font: 700 18px/1.2 var(--display); font-stretch: 85%; overflow-wrap: anywhere; min-width: 0; }
+.qmeta { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.qmeta.warn { color: var(--accent); font-weight: 500; }
+.qhead .ico { color: var(--muted); transition: transform .15s; }
+.qcard.open .qhead .ico { transform: rotate(180deg); }
+.qbody { padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 6px; }
+.ahead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-top: 14px; }
+.ahead .lab { margin: 0; }
+.cap { color: var(--muted); padding-left: 16px; }
+.cap.top { color: var(--accent); font-weight: 600; margin-top: 6px; }
+.alist {
+  list-style: none; margin: 0; padding: 2px 0 2px 12px; display: flex; flex-direction: column; gap: 6px;
+  border-left: 4px solid; border-image: linear-gradient(var(--accent), var(--line)) 1;
+}
+.arow { display: grid; grid-template-columns: 26px 30px 1fr 40px auto; align-items: center; gap: 6px; border-radius: 10px; }
+.arow.dragging { background: var(--wash); box-shadow: 0 10px 24px -14px var(--shadow); }
+.grip { border: 0; background: none; padding: 8px 4px; color: var(--muted); touch-action: none; cursor: grab; border-radius: 6px; display: flex; }
+.grip:hover { color: var(--ink); background: var(--wash); }
+.rank { color: var(--muted); font-variant-numeric: tabular-nums; }
+.afields { display: flex; gap: 6px; min-width: 0; }
+.afields .inp { flex: 3 1 0; }
+.afields .inp.alt { flex: 2 1 0; font-size: 14px; border-style: dashed; }
+.pts { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.arow .pts { color: var(--accent); }
+.abtns { display: flex; gap: 2px; }
+.icon-btn { border: 0; background: none; padding: 7px; border-radius: 8px; color: var(--muted); display: flex; }
+.icon-btn:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
+.icon-btn:disabled { opacity: .3; cursor: default; }
+.add-row { align-self: flex-start; margin-top: 8px; }
+.qfoot { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.qfoot .link:disabled { opacity: .35; cursor: default; text-decoration: none; }
+.qfoot .danger { margin-left: auto; }
+.link.armed { color: var(--accent); font-weight: 700; }
+
+.addq { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px dashed var(--muted); background: none; border-radius: 999px; padding: 5px 12px; font-size: 14px; color: var(--ink); }
+.chip:hover { border-style: solid; background: var(--card); }
+
+.settings { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 14px; }
+.settings summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+.set-grid { display: flex; flex-direction: column; gap: 16px; padding: 12px 0 4px; }
+.set-grid textarea { resize: vertical; min-height: 72px; }
+.set-grid select { width: auto; }
+.check { display: flex; gap: 10px; align-items: flex-start; }
+.check input { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--accent); }
+
+.savebar {
+  position: sticky; bottom: 12px; margin-top: 28px; z-index: 5;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px;
+  background: var(--ink); color: var(--paper); border-radius: 14px; padding: 10px 10px 10px 18px;
+  box-shadow: 0 16px 32px -18px var(--shadow);
+}
+.savebar .status { flex: 1 1 160px; font-size: 14px; font-weight: 500; }
+.savebar .link { color: var(--paper); opacity: .75; }
+.savebar .link:hover { opacity: 1; color: var(--paper); }
+.savebar .btn:disabled { background: transparent; color: var(--paper); border-color: color-mix(in srgb, var(--paper) 35%, transparent); opacity: .6; }
+
+@media (max-width: 560px) {
+  .ticket-body { padding: 24px 18px 22px; }
+  .stub { padding-left: 18px; padding-right: 18px; }
+  .guess-row { flex-direction: column; }
+  .arow { grid-template-columns: 26px 26px 1fr auto; align-items: start; }
+  .arow .grip, .arow .rank { margin-top: 6px; }
+  .arow .rank { padding-top: 6px; }
+  .afields { flex-direction: column; }
+  .afields .inp { flex: none; }
+  .arow .pts { grid-column: 4; grid-row: 1; padding-top: 12px; min-width: 30px; }
+  .abtns { grid-column: 4; grid-row: 1; margin-top: 40px; justify-content: flex-end; }
+  .abtns .mv { display: none; }
+  .qhead { grid-template-columns: auto 1fr auto; }
+  .qmeta { grid-column: 2; grid-row: 2; }
+  .qhead .ico { grid-column: 3; grid-row: 1 / span 2; }
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="application/json" id="game-data">{"v":1,"rev":0,"intro":"","tries":3,"reveal":true,"questions":[{"id":"q1","prompt":"Name a place we've eaten together","answers":[]},{"id":"q2","prompt":"Name a place we've visited","answers":[]}]}</script>
+<script id="app-js">
+(function () {
+  'use strict';
+
+  /* ---------- helpers ---------- */
+  const $ = (id) => document.getElementById(id);
+  function h(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    if (attrs) for (const k in attrs) {
+      const v = attrs[k];
+      if (v == null || v === false) continue;
+      if (k === 'class') e.className = v;
+      else if (k === 'value') e.value = v;
+      else if (k === 'checked') e.checked = v;
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of kids.flat()) {
+      if (c == null || c === false) continue;
+      e.append(c.nodeType ? c : document.createTextNode(String(c)));
+    }
+    return e;
+  }
+  const ICONS = {
+    chev: '<path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    grip: '<g fill="currentColor"><circle cx="5.5" cy="3.5" r="1.4"/><circle cx="10.5" cy="3.5" r="1.4"/><circle cx="5.5" cy="8" r="1.4"/><circle cx="10.5" cy="8" r="1.4"/><circle cx="5.5" cy="12.5" r="1.4"/><circle cx="10.5" cy="12.5" r="1.4"/></g>',
+    up: '<path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    down: '<path d="M8 3v10M3.5 8.5L8 13l4.5-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    x: '<path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    plus: '<path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
+  };
+  function icon(name) {
+    const s = h('span', { class: 'ico', 'aria-hidden': 'true' });
+    s.innerHTML = '<svg viewBox="0 0 16 16">' + ICONS[name] + '</svg>';
+    return s;
+  }
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const pad = (n) => (n < 10 ? '0' : '') + n;
+  const uid = () => 'i' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
+  function store(kind) {
+    return {
+      get(k) { try { const v = window[kind].getItem(k); return v == null ? null : JSON.parse(v); } catch (e) { return null; } },
+      set(k, v) { try { window[kind].setItem(k, JSON.stringify(v)); } catch (e) {} },
+      del(k) { try { window[kind].removeItem(k); } catch (e) {} }
+    };
+  }
+  const ls = store('localStorage'), ss = store('sessionStorage');
+  const K_PLAY = 'rw-play-v1', K_DRAFT = 'rw-draft-v1', K_UI = 'rw-ui-v1', K_AUTHOR = 'rw-author-v1';
+
+  /* ---------- data ---------- */
+  const DEFAULTS = { v: 1, rev: 0, intro: '', tries: 3, reveal: true, questions: [] };
+  let data;
+  try { data = Object.assign({}, DEFAULTS, JSON.parse($('game-data').textContent)); }
+  catch (e) { data = clone(DEFAULTS); }
+  if (!Array.isArray(data.questions)) data.questions = [];
+
+  const SUGGESTIONS = [
+    "Name a place we've eaten together",
+    "Name a place we've visited",
+    "Name a show we've watched together",
+    "Name a song that's ours",
+    "Name a gift one of us gave the other",
+    "Name a nickname we've used for each other",
+    "Name something we've cooked together",
+    "Name a movie we've seen in a cinema"
+  ];
+
+  const S = {
+    view: 'play', auto: true, canEdit: false,
+    draft: null, dirty: false, saving: false, saveError: '', saved: false,
+    openQ: null, setOpen: false,
+    play: { started: false, results: {}, showing: null, cur: null },
+    booting: true
+  };
+
+  const clampTries = (n) => Math.min(3, Math.max(1, n | 0 || 3));
+  function clean(d) {
+    return {
+      v: 1,
+      intro: String(d.intro || '').trim(),
+      tries: clampTries(d.tries),
+      reveal: d.reveal !== false,
+      questions: (d.questions || []).map((q) => ({
+        id: q.id,
+        prompt: String(q.prompt || '').trim(),
+        answers: (q.answers || [])
+          .map((a) => ({ id: a.id, text: String(a.text || '').trim(), alts: String(a.alts || '').trim() }))
+          .filter((a) => a.text || a.alts)
+      }))
+    };
+  }
+  const ser = (d) => JSON.stringify(clean(d));
+  function D() { if (!S.draft) S.draft = clone(data); return S.draft; }
+  function current() { return S.canEdit && S.draft ? S.draft : data; }
+  function playable(d) {
+    return clean(d).questions
+      .map((q) => ({ id: q.id, prompt: q.prompt, answers: q.answers.filter((a) => a.text) }))
+      .filter((q) => q.prompt && q.answers.length);
+  }
+  // Rarest row scores 100; the last row scores 10; rows between are spaced evenly.
+  function points(i, n) { return n <= 1 ? 100 : Math.round(100 - (90 * i) / (n - 1)); }
+
+  /* ---------- matching ---------- */
+  function norm(s) {
+    const raw = String(s).toLowerCase().trim();
+    const n = raw.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ')
+      .replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim().replace(/^(the|a|an) /, '');
+    return n || raw;
+  }
+  function lev(a, b) {
+    if (Math.abs(a.length - b.length) > 2) return 9;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function matchAnswer(q, guess) {
+    const g = norm(guess);
+    if (!g) return -1;
+    const forms = q.answers.map((a) => [a.text].concat(String(a.alts || '').split(/[,;\uFF0C\u3001]/)).map(norm).filter(Boolean));
+    for (let i = 0; i < forms.length; i++) if (forms[i].includes(g)) return i;
+    const slack = g.length >= 9 ? 2 : g.length >= 5 ? 1 : 0;
+    if (!slack) return -1;
+    let best = -1, bestD = slack + 1;
+    forms.forEach((fs, i) => fs.forEach((f) => { const d = lev(g, f); if (d < bestD) { bestD = d; best = i; } }));
+    return best;
+  }
+
+  /* ---------- play ---------- */
+  function savePlay() { ls.set(K_PLAY, S.play); }
+  function score(qs) { return qs.reduce((t, q) => t + ((S.play.results[q.id] || {}).pts || 0), 0); }
+  function tierLabel(r) {
+    if (!r.aid) return r.skipped ? 'Skipped' : 'Not on the list';
+    if (r.rank === 1) return 'Rarest';
+    if (r.pts >= 70) return 'Deep cut';
+    if (r.pts >= 40) return 'Good memory';
+    return 'Easy one';
+  }
+  function stubRow(left, right) { return h('div', { class: 'stub' }, h('span', null, left), h('span', null, right)); }
+
+  function playView() {
+    const d = current(), qs = playable(d), P = S.play;
+    const wrap = h('div', { class: 'play' });
+    if (S.canEdit && S.dirty) wrap.append(h('p', { class: 'note' }, 'You are previewing unsaved changes.'));
+    if (!qs.length) { wrap.append(emptyCard()); return wrap; }
+    const shown = P.showing && qs.find((q) => q.id === P.showing);
+    if (shown && P.results[shown.id]) { wrap.append(revealCard(shown, qs)); return wrap; }
+    const next = qs.find((q) => !P.results[q.id]);
+    if (!P.started) wrap.append(startCard(qs, d));
+    else if (!next) wrap.append(doneCard(qs));
+    else wrap.append(askCard(next, qs, d));
+    return wrap;
+  }
+
+  function emptyCard() {
+    const body = h('div', { class: 'ticket-body' },
+      h('h1', { class: 'prompt' }, 'No questions yet'),
+      S.canEdit
+        ? h('p', { class: 'lede' }, 'A question shows up here once it has a prompt and at least one answer.')
+        : h('p', { class: 'lede' }, 'The questions are still being written. Check back soon.'));
+    if (S.canEdit) body.append(h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => setView('edit') }, 'Write the questions')));
+    return h('section', { class: 'ticket' }, stubRow('Admit two', 'No. 000'), body);
+  }
+
+  function startCard(qs, d) {
+    const tries = clampTries(d.tries);
+    const answered = qs.filter((q) => S.play.results[q.id]).length;
+    const title = h('h1', { class: 'hero-title' }, 'Remember ', h('i', null, 'when'));
+    const body = h('div', { class: 'ticket-body' }, title);
+    if (clean(d).intro) body.append(h('p', { class: 'from-note' }, clean(d).intro));
+    body.append(
+      h('p', { class: 'lede' }, 'Each question has a list of right answers. The rarer the memory you name, the more it scores.'),
+      h('ul', { class: 'facts' },
+        h('li', null, qs.length + (qs.length === 1 ? ' question' : ' questions')),
+        h('li', null, tries + (tries === 1 ? ' try each' : ' tries each')),
+        h('li', null, '100 points for the rarest answer')),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn', type: 'button', id: 'start-btn', onclick: () => { S.play.started = true; savePlay(); render(true); } }, answered ? 'Keep going' : 'Start'),
+        answered ? h('button', { class: 'link', type: 'button', onclick: resetPlay }, 'Start over') : null));
+    return h('section', { class: 'ticket' }, stubRow('Admit two', 'No. ' + pad(qs.length)), body);
+  }
+
+  function resetPlay() {
+    S.play = { started: false, results: {}, showing: null, cur: null };
+    savePlay(); render(true);
+  }
+
+  function askCard(q, qs, d) {
+    const P = S.play;
+    if (!P.cur || P.cur.qid !== q.id) P.cur = { qid: q.id, misses: [], msg: '' };
+    const tries = clampTries(d.tries), left = Math.max(1, tries - P.cur.misses.length);
+    const i = qs.indexOf(q);
+    const form = h('form', { class: 'guess', onsubmit: (e) => { e.preventDefault(); submitGuess(q, d); } },
+      h('label', { class: 'lab', for: 'guess' }, 'Your answer'),
+      h('div', { class: 'guess-row' },
+        h('input', { id: 'guess', class: 'inp big', type: 'text', maxlength: 80, autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done' }),
+        h('button', { class: 'btn', type: 'submit' }, 'Lock it in')));
+    const pips = h('span', { class: 'pips', 'aria-hidden': 'true' });
+    for (let k = 0; k < tries; k++) pips.append(h('span', { class: k < left ? 'on' : '' }));
+    const body = h('div', { class: 'ticket-body' },
+      h('h1', { class: 'prompt' }, q.prompt),
+      form,
+      h('p', { class: 'feedback', id: 'feedback', role: 'status' }, P.cur.msg || ''),
+      P.cur.misses.length ? h('ul', { class: 'misses', 'aria-label': 'Already tried' }, P.cur.misses.map((m) => h('li', null, m))) : null,
+      h('div', { class: 'row' },
+        tries > 1 ? h('span', { class: 'hint' }, left + (left === 1 ? ' try left' : ' tries left'), pips) : null,
+        h('button', { class: 'link', type: 'button', style: 'margin-left:auto', onclick: () => finishQuestion(q, { guess: '', aid: null, pts: 0, skipped: true }) }, 'Skip this one')));
+    return h('section', { class: 'ticket' }, stubRow('Question ' + pad(i + 1) + ' / ' + pad(qs.length), 'Score ' + score(qs)), body);
+  }
+
+  function submitGuess(q, d) {
+    const P = S.play, input = $('guess'), guess = input.value.trim();
+    if (!guess) { input.focus(); return; }
+    const idx = matchAnswer(q, guess);
+    if (idx >= 0) {
+      finishQuestion(q, { guess: guess, aid: q.answers[idx].id, text: q.answers[idx].text, pts: points(idx, q.answers.length), rank: idx + 1, n: q.answers.length });
+      return;
+    }
+    const tries = clampTries(d.tries);
+    if (P.cur.misses.some((m) => norm(m) === norm(guess))) {
+      P.cur.msg = 'You already tried that one.';
+    } else {
+      P.cur.misses.push(guess);
+      if (P.cur.misses.length >= tries) { finishQuestion(q, { guess: guess, aid: null, pts: 0 }); return; }
+      P.cur.msg = '\u201C' + guess + '\u201D is not on the list.';
+    }
+    savePlay(); render(true);
+  }
+
+  function finishQuestion(q, r) {
+    S.play.results[q.id] = r;
+    S.play.showing = q.id;
+    S.play.cur = null;
+    savePlay(); render(true);
+  }
+
+  function revealCard(q, qs) {
+    const d = current(), r = S.play.results[q.id], i = qs.indexOf(q);
+    const hit = !!r.aid;
+    const stamp = h('div', { class: 'stamp' + (hit ? '' : ' miss') }, h('b', null, hit ? '+' + r.pts : '0'), h('span', null, tierLabel(r)));
+    let verdict;
+    if (hit) verdict = h('p', { class: 'verdict' }, h('b', null, r.text || r.guess), r.n > 1 && r.rank === 1 ? ' is the rarest answer on the list.' : r.n > 1 ? ' is number ' + r.rank + ' of ' + r.n + ', counting from the rarest.' : ' is the only answer on the list.');
+    else if (r.skipped) verdict = h('p', { class: 'verdict' }, 'You skipped this one.');
+    else verdict = h('p', { class: 'verdict' }, h('b', null, r.guess), ' is not on the list.');
+    const body = h('div', { class: 'ticket-body' },
+      h('h1', { class: 'prompt small' }, q.prompt),
+      h('div', { class: 'stamp-wrap' }, stamp, verdict));
+    if (d.reveal !== false) {
+      body.append(h('ol', { class: 'ladder', 'aria-label': 'All answers, rarest first' }, q.answers.map((a, k) =>
+        h('li', { class: a.id === r.aid ? 'hit' : '' },
+          h('span', { class: 'rank' }, '#' + (k + 1)), h('span', { class: 'txt' }, a.text), h('span', { class: 'pts' }, points(k, q.answers.length))))));
+    }
+    const last = !qs.some((x) => !S.play.results[x.id]);
+    body.append(h('div', { class: 'row' },
+      h('button', { class: 'btn', type: 'button', id: 'next-btn', onclick: () => { S.play.showing = null; savePlay(); render(true); } }, last ? 'See your score' : 'Next question')));
+    return h('section', { class: 'ticket' }, stubRow('Question ' + pad(i + 1) + ' / ' + pad(qs.length), 'Score ' + score(qs)), body);
+  }
+
+  function resultsText(qs) {
+    const lines = ['Remember when: ' + score(qs) + ' / ' + qs.length * 100];
+    qs.forEach((q, i) => {
+      const r = S.play.results[q.id] || {};
+      lines.push((i + 1) + '. ' + q.prompt + ': ' + (r.aid ? (r.text || r.guess) + ' (+' + r.pts + ')' : r.skipped ? 'skipped' : (r.guess || 'no answer') + ' (0)'));
+    });
+    return lines.join('\n');
+  }
+
+  function doneCard(qs) {
+    const total = score(qs), max = qs.length * 100, pct = total / max;
+    const line = pct >= .8 ? 'You remember everything.' : pct >= .5 ? 'A solid memory.' : pct >= .2 ? 'Some of it stuck.' : 'Time to make new memories.';
+    const copy = h('button', { class: 'btn', type: 'button', onclick: async () => {
+      const text = resultsText(qs);
+      try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy results'; }, 1800); }
+      catch (e) {
+        if (!$('copybox')) body.append(h('textarea', { id: 'copybox', class: 'inp copybox', readonly: true, 'aria-label': 'Results to copy', value: text }));
+        $('copybox').focus(); $('copybox').select();
+      }
+    } }, 'Copy results');
+    const body = h('div', { class: 'ticket-body' },
+      h('p', { class: 'total' }, String(total), h('small', null, ' / ' + max)),
+      h('h1', { class: 'prompt' }, line),
+      h('ol', { class: 'recap' }, qs.map((q) => {
+        const r = S.play.results[q.id] || {};
+        return h('li', null, h('span', { class: 'q' }, q.prompt),
+          h('span', { class: 'a' + (r.aid ? '' : ' none') }, r.aid ? (r.text || r.guess) : r.skipped ? 'Skipped' : (r.guess || 'No answer')),
+          h('span', { class: 'pts' }, r.aid ? '+' + r.pts : '0'));
+      })),
+      h('div', { class: 'row' }, copy, h('button', { class: 'btn ghost', type: 'button', onclick: resetPlay }, 'Play again')));
+    return h('section', { class: 'ticket' }, stubRow('Final score', pad(qs.length) + ' / ' + pad(qs.length)), body);
+  }
+
+  /* ---------- editor ---------- */
+  const newAnswer = (text) => ({ id: uid(), text: text || '', alts: '' });
+  function touch() {
+    S.dirty = ser(S.draft) !== ser(data);
+    S.saveError = ''; S.saved = false;
+    if (S.dirty) ls.set(K_DRAFT, { draft: S.draft }); else ls.del(K_DRAFT);
+    updateSaveBar();
+  }
+  function saveUi(extra) { ss.set(K_UI, Object.assign({ view: S.view, openQ: S.openQ }, extra || {})); }
+  function confirmBtn(label, confirmLabel, cls, fn) {
+    const b = h('button', { type: 'button', class: cls }, label);
+    let armed = false, t;
+    b.addEventListener('click', () => {
+      if (armed) { clearTimeout(t); fn(); return; }
+      armed = true; b.textContent = confirmLabel; b.classList.add('armed');
+      t = setTimeout(() => { armed = false; b.textContent = label; b.classList.remove('armed'); }, 3000);
+    });
+    return b;
+  }
+  function qState(q) {
+    const n = q.answers.filter((a) => a.text.trim()).length;
+    if (!q.prompt.trim()) return { ok: false, label: 'Needs a question' };
+    if (!n) return { ok: false, label: 'Needs an answer' };
+    return { ok: true, label: n + (n === 1 ? ' answer' : ' answers') };
+  }
+
+  function editView() {
+    const d = D();
+    const list = h('div', { class: 'qlist', id: 'qlist' }, d.questions.map(qcard));
+    return h('div', { class: 'editor' },
+      h('header', { class: 'ed-intro' },
+        h('h1', null, 'Your questions'),
+        h('p', null, 'For each question, list every answer you will accept, rarest memory first. The top row scores 100 points and each row below it scores less.')),
+      list, addBlock(d), settingsBlock(d), saveBar());
+  }
+  function rerenderList() {
+    const list = $('qlist'); if (!list) return;
+    list.replaceChildren(...D().questions.map(qcard));
+  }
+  function replaceCard(q) {
+    const old = $('qc-' + q.id); if (!old) return;
+    old.replaceWith(qcard(q, D().questions.indexOf(q)));
+  }
+  function refreshHead(q) {
+    const card = $('qc-' + q.id); if (!card) return;
+    const st = qState(q);
+    card.querySelector('.qtitle').textContent = q.prompt.trim() || 'New question';
+    const meta = card.querySelector('.qmeta');
+    meta.textContent = st.label; meta.className = 'qmeta' + (st.ok ? '' : ' warn');
+  }
+
+  function qcard(q, i) {
+    const open = S.openQ === q.id, st = qState(q);
+    const card = h('section', { class: 'qcard' + (open ? ' open' : ''), id: 'qc-' + q.id });
+    card.append(h('button', { type: 'button', class: 'qhead', 'aria-expanded': String(open), onclick: () => { S.openQ = open ? null : q.id; saveUi(); rerenderList(); } },
+      h('span', { class: 'qnum' }, pad(i + 1)),
+      h('span', { class: 'qtitle' }, q.prompt.trim() || 'New question'),
+      h('span', { class: 'qmeta' + (st.ok ? '' : ' warn') }, st.label),
+      icon('chev')));
+    if (open) card.append(qbody(q, i));
+    return card;
+  }
+
+  function qbody(q, i) {
+    const qs = D().questions;
+    if (!q.answers.length) for (let k = 0; k < 3; k++) q.answers.push(newAnswer());
+    const pid = 'q-' + q.id + '-prompt';
+    const ol = h('ol', { class: 'alist', id: 'al-' + q.id }, q.answers.map((a) => arow(q, a)));
+    const body = h('div', { class: 'qbody' },
+      h('label', { class: 'lab', for: pid }, 'Question'),
+      h('input', { id: pid, class: 'inp big', type: 'text', maxlength: 140, autocomplete: 'off', placeholder: "Name a place we've eaten together", value: q.prompt,
+        oninput: (e) => { q.prompt = e.target.value; refreshHead(q); touch(); } }),
+      h('div', { class: 'ahead' }, h('span', { class: 'lab' }, 'Answers'), h('span', { class: 'hint' }, 'Drag to reorder. Paste a list to add several at once.')),
+      h('div', { class: 'cap top' }, 'Rarest'),
+      ol,
+      h('div', { class: 'cap' }, 'Most obvious'),
+      h('button', { type: 'button', class: 'btn ghost sm add-row', onclick: () => addAnswer(q, q.answers.length) }, icon('plus'), 'Add answer'),
+      h('div', { class: 'qfoot' },
+        h('button', { type: 'button', class: 'link', disabled: i === 0, onclick: () => moveQuestion(q, -1) }, 'Move question up'),
+        h('button', { type: 'button', class: 'link', disabled: i === qs.length - 1, onclick: () => moveQuestion(q, 1) }, 'Move question down'),
+        confirmBtn('Delete question', 'Tap again to delete', 'link danger', () => {
+          qs.splice(qs.indexOf(q), 1); S.openQ = null; saveUi(); render(true); touch();
+        })));
+    updateRanks(q, ol);
+    return body;
+  }
+
+  function arow(q, a) {
+    const tid = 'a-' + a.id + '-text';
+    const li = h('li', { class: 'arow', 'data-a': a.id });
+    const idx = () => q.answers.indexOf(a);
+    li.append(
+      h('button', { type: 'button', class: 'grip', 'aria-label': 'Drag to reorder', title: 'Drag to reorder', onpointerdown: (e) => startDrag(e, q, li) }, icon('grip')),
+      h('span', { class: 'rank' }),
+      h('div', { class: 'afields' },
+        h('input', { id: tid, class: 'inp', type: 'text', maxlength: 80, autocomplete: 'off', 'aria-label': 'Answer', value: a.text,
+          oninput: (e) => { a.text = e.target.value; updateRanks(q); refreshHead(q); touch(); },
+          onkeydown: (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); addAnswer(q, idx() + 1); }
+            else if (e.key === 'Backspace' && !a.text && !a.alts && q.answers.length > 1) {
+              e.preventDefault(); const k = idx(); q.answers.splice(k, 1); replaceCard(q); touch();
+              focusEnd('a-' + q.answers[Math.max(0, k - 1)].id + '-text');
+            } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+              e.preventDefault(); moveAnswer(q, idx(), e.key === 'ArrowUp' ? -1 : 1, tid);
+            }
+          },
+          onpaste: (e) => {
+            const text = (e.clipboardData || window.clipboardData).getData('text') || '';
+            if (!/[\r\n]/.test(text)) return;
+            const lines = text.split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*\u2022]|\d+[.)])\s*/, '').trim()).filter(Boolean);
+            if (!lines.length) return;
+            e.preventDefault();
+            let k = idx();
+            if (!a.text.trim()) a.text = lines.shift().slice(0, 80);
+            let lastId = a.id;
+            lines.forEach((l) => { const na = newAnswer(l.slice(0, 80)); q.answers.splice(++k, 0, na); lastId = na.id; });
+            replaceCard(q); touch(); focusEnd('a-' + lastId + '-text');
+          } }),
+        h('input', { id: 'a-' + a.id + '-alts', class: 'inp alt', type: 'text', maxlength: 160, autocomplete: 'off',
+          placeholder: 'Also accept: nicknames, other spellings', 'aria-label': 'Also accept, separated by commas', value: a.alts,
+          oninput: (e) => { a.alts = e.target.value; touch(); } })),
+      h('span', { class: 'pts' }),
+      h('div', { class: 'abtns' },
+        h('button', { type: 'button', class: 'icon-btn mv up', 'aria-label': 'Move up (rarer)', title: 'Move up', onclick: () => moveAnswer(q, idx(), -1) }, icon('up')),
+        h('button', { type: 'button', class: 'icon-btn mv down', 'aria-label': 'Move down (more obvious)', title: 'Move down', onclick: () => moveAnswer(q, idx(), 1) }, icon('down')),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Remove answer', title: 'Remove answer', onclick: () => {
+          q.answers.splice(idx(), 1); replaceCard(q); refreshHead(q); touch();
+        } }, icon('x'))));
+    return li;
+  }
+
+  function updateRanks(q, ol) {
+    ol = ol || $('al-' + q.id); if (!ol) return;
+    const n = q.answers.filter((a) => a.text.trim()).length;
+    const rows = Array.from(ol.children);
+    let j = 0;
+    rows.forEach((row, k) => {
+      const a = q.answers.find((x) => x.id === row.dataset.a); if (!a) return;
+      const filled = !!a.text.trim();
+      row.querySelector('.rank').textContent = filled ? '#' + (j + 1) : '\u00B7';
+      row.querySelector('.pts').textContent = filled ? points(j, n) : '';
+      if (filled) j++;
+      row.querySelector('.inp').placeholder = k === 0 ? 'The rarest answer' : k === rows.length - 1 ? 'The most obvious answer' : 'Next rarest';
+      row.querySelector('.up').disabled = k === 0;
+      row.querySelector('.down').disabled = k === rows.length - 1;
+    });
+  }
+  function focusEnd(id) {
+    const el = $(id); if (!el) return;
+    el.focus();
+    try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
+  }
+  function addAnswer(q, at) {
+    const a = newAnswer(); q.answers.splice(at, 0, a);
+    replaceCard(q); touch(); focusEnd('a-' + a.id + '-text');
+  }
+  function moveAnswer(q, k, dir, focusId) {
+    const to = k + dir; if (to < 0 || to >= q.answers.length) return;
+    const moved = q.answers.splice(k, 1)[0]; q.answers.splice(to, 0, moved);
+    replaceCard(q); touch();
+    if (focusId) focusEnd(focusId);
+    else { const row = document.querySelector('[data-a="' + moved.id + '"]'); const b = row && row.querySelector(dir < 0 ? '.up' : '.down'); if (b) (b.disabled ? row.querySelector(dir < 0 ? '.down' : '.up') : b).focus(); }
+  }
+  function moveQuestion(q, dir) {
+    const qs = D().questions, k = qs.indexOf(q), to = k + dir;
+    if (to < 0 || to >= qs.length) return;
+    qs.splice(k, 1); qs.splice(to, 0, q);
+    rerenderList(); touch();
+  }
+  function startDrag(e, q, li) {
+    if (e.button != null && e.button > 0) return;
+    e.preventDefault();
+    const list = li.parentNode;
+    li.classList.add('dragging');
+    const move = (ev) => {
+      let target = null;
+      for (const r of list.children) {
+        if (r === li) continue;
+        const b = r.getBoundingClientRect();
+        if (ev.clientY < b.top + b.height / 2) { target = r; break; }
+      }
+      if (target) { if (li.nextElementSibling !== target) list.insertBefore(li, target); }
+      else if (list.lastElementChild !== li) list.appendChild(li);
+    };
+    const end = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', end);
+      document.removeEventListener('pointercancel', end);
+      li.classList.remove('dragging');
+      const order = Array.from(list.children).map((r) => r.dataset.a);
+      q.answers.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
+      updateRanks(q); touch();
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+  }
+
+  function addQuestion(prompt) {
+    const q = { id: uid(), prompt: prompt || '', answers: [] };
+    D().questions.push(q); S.openQ = q.id; saveUi();
+    render(true); touch();
+    const card = $('qc-' + q.id);
+    if (card && card.scrollIntoView) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    focusEnd(prompt ? 'a-' + q.answers[0].id + '-text' : 'q-' + q.id + '-prompt');
+  }
+  function addBlock(d) {
+    const used = d.questions.map((q) => norm(q.prompt));
+    const free = SUGGESTIONS.filter((s) => !used.includes(norm(s)));
+    return h('div', { class: 'addq' },
+      h('button', { type: 'button', class: 'btn', id: 'add-question', onclick: () => addQuestion('') }, icon('plus'), 'Add a question'),
+      free.length ? h('div', { class: 'chips', role: 'group', 'aria-label': 'Question ideas' },
+        free.map((s) => h('button', { type: 'button', class: 'chip', onclick: () => addQuestion(s) }, s))) : null);
+  }
+
+  function settingsBlock(d) {
+    const det = h('details', { class: 'settings', ontoggle: (e) => { S.setOpen = e.target.open; } },
+      h('summary', null, 'Game settings'),
+      h('div', { class: 'set-grid' },
+        h('div', null,
+          h('label', { class: 'lab', for: 'set-intro' }, 'Note on the start screen'),
+          h('textarea', { id: 'set-intro', class: 'inp', maxlength: 280, placeholder: 'Optional. A line your partner reads before starting.', value: d.intro || '',
+            oninput: (e) => { d.intro = e.target.value; touch(); } })),
+        h('div', null,
+          h('label', { class: 'lab', for: 'set-tries' }, 'Tries per question'),
+          (() => {
+            const sel = h('select', { id: 'set-tries', class: 'inp', onchange: (e) => { d.tries = +e.target.value; touch(); } },
+              [1, 2, 3].map((n) => h('option', { value: n }, n === 1 ? '1 try' : n + ' tries')));
+            sel.value = String(clampTries(d.tries)); return sel;
+          })()),
+        h('label', { class: 'check', for: 'set-reveal' },
+          h('input', { id: 'set-reveal', type: 'checkbox', checked: d.reveal !== false, onchange: (e) => { d.reveal = e.target.checked; touch(); } }),
+          h('span', null, 'Show the full answer list after each question', h('br'), h('span', { class: 'hint' }, 'Turn this off to keep the other answers secret for a replay.')))));
+    if (S.setOpen) det.open = true;
+    return det;
+  }
+
+  function saveBar() {
+    return h('div', { class: 'savebar' },
+      h('span', { class: 'status', id: 'save-status', role: 'status' }),
+      confirmBtn('Discard changes', 'Tap again to discard', 'link', () => { S.draft = clone(data); S.dirty = false; S.saveError = ''; ls.del(K_DRAFT); render(true); }),
+      h('button', { type: 'button', class: 'btn sm', id: 'save-btn', onclick: save }, 'Save'));
+  }
+  function updateSaveBar() {
+    const st = $('save-status'); if (!st) return;
+    st.textContent = S.saving ? 'Saving\u2026' : S.saveError ? S.saveError : S.dirty ? 'Unsaved changes' : S.saved ? 'Saved' : 'No unsaved changes';
+    $('save-btn').disabled = !S.dirty || S.saving;
+    st.parentNode.querySelector('.link').hidden = !S.dirty || S.saving;
+  }
+
+  /* ---------- saving: the page republishes itself with the new questions ---------- */
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function buildDocument(d) {
+    const search = document.querySelector('meta[name="claude:search"]');
+    const fonts = $('app-fonts');
+    const json = JSON.stringify(d).replace(/</g, '\\u003c');
+    return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+      '<title>' + esc(document.title || 'Remember when') + '</title>\n' +
+      (search ? '<meta name="claude:search" content="' + esc(search.getAttribute('content')) + '">\n' : '') +
+      '<link rel="preconnect" href="https://fonts.googleapis.com">\n' +
+      (fonts ? '<link id="app-fonts" rel="stylesheet" href="' + esc(fonts.getAttribute('href')) + '">\n' : '') +
+      '<style id="app-css">' + $('app-css').textContent + '</style>\n</head>\n<body>\n<div id="app"></div>\n' +
+      '<scr' + 'ipt type="application/json" id="game-data">' + json + '</scr' + 'ipt>\n' +
+      '<scr' + 'ipt id="app-js">' + $('app-js').textContent + '</scr' + 'ipt>\n</body>\n</html>\n';
+  }
+  const use = (name) => (window.claude && window.claude.use ? Promise.resolve(window.claude.use(name)).catch(() => null) : Promise.resolve(null));
+  const artifactP = use('artifact');
+
+  async function save() {
+    if (!S.dirty || S.saving) return;
+    S.saving = true; S.saveError = ''; updateSaveBar();
+    const fail = (msg) => { S.saving = false; S.saveError = msg; ls.set(K_DRAFT, { draft: S.draft }); updateSaveBar(); };
+    const art = await artifactP;
+    if (!art) { fail('Saving is not available in this view. Your changes are kept in this browser.'); return; }
+    const next = clean(S.draft); next.rev = (data.rev | 0) + 1;
+    ls.set(K_DRAFT, { draft: S.draft, pending: next.rev });
+    saveUi({ y: window.scrollY });
+    try {
+      await art.publish(buildDocument(next));
+      data = next; S.draft = clone(next); S.dirty = false; S.saving = false; S.saved = true;
+      ls.del(K_DRAFT); updateSaveBar();
+    } catch (err) {
+      const code = err && err.code;
+      if (code === 'conflict') return; // the page is reloading to the newer version; the draft is kept
+      fail(code === 'too_large' ? 'That is too much text to save. Shorten some answers and try again.'
+        : code === 'rate_limited' ? 'Saved too many times in a row. Wait a minute and try again.'
+        : /^(not_writer|not_granted|not_declared|consent_required|capability_disabled|capability_removed)$/.test(code || '') ? 'You cannot save changes to this page from this view. Your changes are kept in this browser.'
+        : 'Could not save. Check your connection and try again.');
+    }
+  }
+
+  /* ---------- shell ---------- */
+  function setView(v) {
+    if (v === 'edit' && !S.canEdit) v = 'play';
+    S.view = v; S.auto = false; saveUi();
+    const name = v === 'edit' ? 'questions' : 'play';
+    if (location.hash.slice(1) !== name) { try { location.hash = name; } catch (e) {} }
+    render(true);
+    window.scrollTo(0, 0);
+  }
+  function renderHeader() {
+    const brand = $('brand'); let tabs = $('tabs');
+    if (!S.canEdit) { if (tabs) tabs.remove(); return; }
+    if (!tabs) {
+      tabs = h('nav', { id: 'tabs', class: 'tabs', 'aria-label': 'Mode' },
+        h('button', { type: 'button', 'data-v': 'edit', onclick: () => setView('edit') }, 'Questions'),
+        h('button', { type: 'button', 'data-v': 'play', onclick: () => setView('play') }, 'Play'));
+      brand.after(tabs);
+    }
+    for (const b of tabs.children) b.setAttribute('aria-pressed', String(b.dataset.v === S.view));
+  }
+  function render(interactive) {
+    if (S.view === 'edit' && !S.canEdit) S.view = 'play';
+    renderHeader();
+    const main = $('view');
+    main.replaceChildren(S.view === 'edit' ? editView() : playView());
+    if (S.view === 'edit') updateSaveBar();
+    else if (interactive) { const f = $('guess') || $('next-btn'); if (f) f.focus(); }
+  }
+
+  function start(hd) {
+    hd = hd || {};
+    const ui = hd.ui || ss.get(K_UI) || {};
+    const p = hd.play || ls.get(K_PLAY);
+    if (p && typeof p === 'object' && p.results && typeof p.results === 'object') {
+      S.play = { started: !!p.started, results: p.results, showing: p.showing || null, cur: p.cur && Array.isArray(p.cur.misses) ? p.cur : null };
+    }
+    const sd = hd.draft ? { draft: hd.draft } : ls.get(K_DRAFT);
+    if (sd && sd.draft && Array.isArray(sd.draft.questions) && !(sd.pending && (data.rev | 0) >= sd.pending)) {
+      S.draft = sd.draft; S.dirty = ser(S.draft) !== ser(data);
+    }
+    if (!S.dirty) { S.draft = null; ls.del(K_DRAFT); }
+    S.canEdit = ls.get(K_AUTHOR) === 1;
+    const hash = location.hash.slice(1);
+    if (hash === 'questions' || hash === 'play') { S.view = hash === 'questions' ? 'edit' : 'play'; S.auto = false; }
+    else if (ui.view) { S.view = ui.view; S.auto = false; }
+    else S.view = S.canEdit ? 'edit' : 'play';
+    const wantEdit = S.view === 'edit';
+    S.openQ = ui.openQ !== undefined ? ui.openQ : (data.questions[0] || {}).id || null;
+
+    $('app').replaceChildren(
+      h('claude-header', { class: 'top', id: 'top' }, h('span', { class: 'brand', id: 'brand' }, 'Remember ', h('i', null, 'when'))),
+      h('main', { id: 'view' }));
+    render(false);
+    if (ui.y) { window.scrollTo(0, ui.y); saveUi(); }
+    S.booting = false;
+
+    window.addEventListener('hashchange', () => {
+      const name = location.hash.slice(1);
+      const v = name === 'questions' ? 'edit' : name === 'play' ? 'play' : null;
+      if (v && v !== S.view && (v !== 'edit' || S.canEdit)) { S.view = v; S.auto = false; saveUi(); render(true); }
+    });
+
+    use('user').then(async (u) => {
+      let can = null;
+      if (u) { try { can = await u.canEdit(); } catch (e) {} }
+      if (can !== true && can !== false) return;
+      if (can) ls.set(K_AUTHOR, 1); else ls.del(K_AUTHOR);
+      if (can === S.canEdit) return;
+      S.canEdit = can;
+      if (can && (S.auto || wantEdit)) S.view = 'edit';
+      render(false);
+    });
+  }
+
+  const hot = window.claude && window.claude.hot;
+  try { if (hot && hot.snapshot) hot.snapshot(() => ({ ui: { view: S.view, openQ: S.openQ }, draft: S.dirty ? S.draft : null, play: S.play })); } catch (e) {}
+  if (hot && hot.ready) hot.ready((d) => start(d)); else start(hot && hot.data);
+})();
+</script>
+</body>
+</html>
