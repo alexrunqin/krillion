@@ -38,10 +38,11 @@ An answer that is not on the list scores 0, so the list should include the obvio
 
 ## Files
 
-- `index.html`: the whole app in one file (styles, script, pixel art and typefaces). It loads nothing from other sites.
+- `index.html`: the whole app in one file (styles, script, pixel art and typefaces). It loads nothing from other sites. It is built from `src/`.
+- `src/`: what `index.html` is built from: the page head and styles (`head.html`), the script (`app.js`), the pixel art (`art.py`) and the typefaces (`fonts/`). After a change there, run `python3 src/build.py` to rebuild `index.html`.
 - `questions.json`: the questions and ranked answers the website serves.
 - `.nojekyll`: tells GitHub Pages to serve the files as they are.
-- `OFL.txt`: the licence of the three typefaces embedded in `index.html`.
+- `OFL.txt`: the licence of the three typefaces in `src/fonts/`, which are embedded in `index.html`.
 
 ## Look and credits
 
