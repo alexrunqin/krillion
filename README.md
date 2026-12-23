@@ -17,9 +17,19 @@ Turn Pages on once: repository **Settings → Pages → Deploy from a branch →
 - **Play:** send your partner the plain address. They see only the game.
 - **Write questions:** open the address with `#questions` on the end. Edit, press **Publish changes**, copy the questions file, and paste it over `questions.json` on GitHub (the panel links straight to it). The site updates about a minute after the commit.
 
-`questions.json` can also be edited by hand. An answer is either a string or `{ "text": "...", "alts": "other spellings, comma separated" }`, listed rarest first.
+While it is not locked, `questions.json` can also be edited by hand. An answer is either a string or `{ "text": "...", "alts": "other spellings, comma separated" }`, listed rarest first.
 
-The site is public: anyone with the address can read `questions.json`, answers included.
+### Passphrase lock
+
+The site is public, so without a lock anyone with the address can read `questions.json`, answers included.
+
+In the editor, set a passphrase under **Passphrase lock** before publishing. The questions file is then encrypted in the browser (AES-256-GCM, key derived with PBKDF2-SHA256) and the game asks for the passphrase before it starts. The editor at `#questions` needs it too.
+
+- The passphrase is never stored in the repository or on the site. It is remembered in each browser that has entered it.
+- Capitals and extra spaces are ignored.
+- The optional hint is stored unencrypted, so anyone can read it.
+- The lock is as strong as the passphrase. A short or guessable one can be found by trial.
+- Set the passphrase before committing real answers: a file committed without a lock stays readable in the repository's history.
 
 ## As a Claude artifact
 

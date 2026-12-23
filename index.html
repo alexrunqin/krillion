@@ -256,6 +256,9 @@ p { margin: 0; }
 .savebar .link:hover { opacity: 1; color: var(--paper); }
 .savebar .btn:disabled { background: transparent; color: var(--paper); border-color: color-mix(in srgb, var(--paper) 35%, transparent); opacity: .6; }
 
+.lockbox { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 16px; display: flex; flex-direction: column; gap: 14px; }
+.lockbox h2 { font: 700 20px/1.2 var(--display); font-stretch: 85%; }
+.lockbox .state { font-weight: 500; }
 .pub { margin-top: 20px; background: var(--card); border: 2px solid var(--stamp); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
 .pub h2 { font: 700 20px/1.2 var(--display); font-stretch: 85%; }
 .pub ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; }
@@ -331,10 +334,10 @@ p { margin: 0; }
     };
   }
   const ls = store('localStorage'), ss = store('sessionStorage');
-  const K_PLAY = 'rw-play-v1', K_DRAFT = 'rw-draft-v1', K_UI = 'rw-ui-v1', K_AUTHOR = 'rw-author-v1';
+  const K_PLAY = 'rw-play-v1', K_DRAFT = 'rw-draft-v1', K_UI = 'rw-ui-v1', K_AUTHOR = 'rw-author-v1', K_PASSES = 'rw-passes-v1';
 
   /* ---------- data ---------- */
-  const DEFAULTS = { v: 1, rev: 0, intro: '', tries: 3, reveal: true, questions: [] };
+  const DEFAULTS = { v: 1, rev: 0, intro: '', hint: '', tries: 3, reveal: true, questions: [] };
   // Two homes. As a Claude artifact the questions are embedded in this page and
   // Save republishes it. As a plain website (GitHub Pages) they come from
   // questions.json beside the page, and the editor hands that file back to commit.
@@ -364,8 +367,86 @@ p { margin: 0; }
       const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
       const res = await fetch('questions.json', { cache: 'no-store', signal: ctl.signal });
       clearTimeout(t);
-      if (res.ok) data = adopt(await res.json());
+      if (!res.ok) return;
+      const raw = await res.json();
+      if (raw && raw.locked && raw.data) { S.locked = raw; await autoUnlock(); }
+      else data = adopt(raw);
     } catch (e) {}
+  }
+
+  /* ---------- passphrase lock (website only) ----------
+     A locked questions.json holds the questions encrypted with AES-GCM under a key
+     derived from the passphrase (PBKDF2-SHA256). The passphrase is never in the file. */
+  const ITER = 310000;
+  const canCrypt = () => !!(window.crypto && window.crypto.subtle);
+  const te = new TextEncoder(), td = new TextDecoder();
+  const b64 = (buf) => { const a = new Uint8Array(buf); let t = ''; for (let i = 0; i < a.length; i++) t += String.fromCharCode(a[i]); return btoa(t); };
+  const unb64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+  // Capitals and spacing are ignored so a phone keyboard cannot lock anyone out.
+  const normPass = (p) => String(p || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+  const keys = {}, salts = {};
+  async function deriveKey(pass, salt, iter) {
+    const id = iter + '|' + b64(salt) + '|' + pass;
+    if (!keys[id]) {
+      const base = await crypto.subtle.importKey('raw', te.encode(pass), 'PBKDF2', false, ['deriveKey']);
+      keys[id] = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    }
+    return keys[id];
+  }
+  async function lockData(obj, pass) {
+    const salt = salts[pass] || (salts[pass] = crypto.getRandomValues(new Uint8Array(16)));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(pass, salt, ITER);
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, te.encode(JSON.stringify(obj)));
+    return { v: 1, locked: true, kdf: 'PBKDF2-SHA256', cipher: 'AES-256-GCM', iter: ITER, salt: b64(salt), iv: b64(iv), hint: obj.hint || '', data: b64(ct) };
+  }
+  async function unlockData(env, pass) {
+    const iter = Math.min(5000000, Math.max(1000, env.iter | 0 || ITER));
+    const key = await deriveKey(pass, unb64(env.salt), iter);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(env.iv) }, key, unb64(env.data));
+    return JSON.parse(td.decode(pt));
+  }
+  function rememberPass(p) {
+    if (!p) return;
+    const known = (ls.get(K_PASSES) || []).filter((x) => typeof x === 'string' && x !== p);
+    ls.set(K_PASSES, [p].concat(known).slice(0, 4));
+  }
+  function setUnlocked(obj, env, pass) {
+    data = adopt(obj); S.pass = pass; S.locked = null;
+    if ((env.iter | 0) === ITER) salts[pass] = unb64(env.salt);
+    rememberPass(pass);
+  }
+  async function autoUnlock() {
+    if (!canCrypt()) return;
+    const cands = (ls.get(K_PASSES) || []).filter((x) => typeof x === 'string');
+    const sd = ls.get(K_DRAFT);
+    if (sd && normPass(sd.pass) && !cands.includes(normPass(sd.pass))) cands.push(normPass(sd.pass));
+    for (const p of cands) {
+      try { const obj = await unlockData(S.locked, p); setUnlocked(obj, S.locked, p); return; } catch (e) {}
+    }
+  }
+  function lockCard(onOpen) {
+    const env = S.locked, ok = canCrypt();
+    const msg = h('p', { class: 'feedback', id: 'lock-msg', role: 'status' }, ok ? '' : 'This browser cannot unlock the game here. Open the site over https.');
+    const input = h('input', { id: 'pass', class: 'inp big', type: 'text', maxlength: 100, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go' });
+    const btn = h('button', { class: 'btn', type: 'submit', disabled: !ok }, 'Unlock');
+    const form = h('form', { class: 'guess', onsubmit: async (e) => {
+      e.preventDefault();
+      const p = normPass(input.value);
+      if (!p || btn.disabled) { input.focus(); return; }
+      btn.disabled = true; msg.textContent = 'Unlocking\u2026';
+      try { const obj = await unlockData(env, p); setUnlocked(obj, env, p); onOpen(); }
+      catch (err) { btn.disabled = false; msg.textContent = 'That passphrase does not open it.'; input.focus(); input.select(); }
+    } },
+      h('label', { class: 'lab', for: 'pass' }, 'Passphrase'),
+      h('div', { class: 'guess-row' }, input, btn));
+    const hint = String(env.hint || '').trim();
+    return h('section', { class: 'ticket' }, stubRow('Admit two', 'Locked'),
+      h('div', { class: 'ticket-body' },
+        h('h1', { class: 'hero-title' }, 'Remember ', h('i', null, 'when')),
+        h('p', { class: 'lede' }, 'This game is locked. Enter the passphrase to play.'),
+        hint ? h('p', { class: 'from-note' }, 'Hint: ' + hint) : null,
+        form, msg));
   }
 
   const SUGGESTIONS = [
@@ -383,6 +464,7 @@ p { margin: 0; }
     view: 'play', auto: true, canEdit: false,
     draft: null, dirty: false, saving: false, saveError: '', saved: false,
     openQ: null, setOpen: false, pubOpen: false,
+    locked: null, pass: '', newPass: '',
     play: { started: false, results: {}, showing: null, cur: null },
     booting: true
   };
@@ -392,6 +474,7 @@ p { margin: 0; }
     return {
       v: 1,
       intro: String(d.intro || '').trim(),
+      hint: String(d.hint || '').trim(),
       tries: clampTries(d.tries),
       reveal: d.reveal !== false,
       questions: (d.questions || []).map((q) => ({
@@ -610,11 +693,16 @@ p { margin: 0; }
 
   /* ---------- editor ---------- */
   const newAnswer = (text) => ({ id: uid(), text: text || '', alts: '' });
+  function isDirty() {
+    if (S.draft && ser(S.draft) !== ser(data)) return true;
+    return !HOSTED && normPass(S.newPass) !== S.pass;
+  }
   function touch() {
-    S.dirty = ser(S.draft) !== ser(data);
+    S.dirty = isDirty();
     S.saveError = ''; S.saved = false;
-    if (S.dirty) ls.set(K_DRAFT, { draft: S.draft }); else ls.del(K_DRAFT);
+    if (S.dirty) ls.set(K_DRAFT, HOSTED ? { draft: S.draft } : { draft: S.draft, pass: S.newPass }); else ls.del(K_DRAFT);
     updateSaveBar();
+    if ($('pub-panel')) { clearTimeout(pubTimer); pubTimer = setTimeout(preparePub, 250); }
   }
   function saveUi(extra) { ss.set(K_UI, Object.assign({ view: S.view, openQ: S.openQ }, extra || {})); }
   function confirmBtn(label, confirmLabel, cls, fn) {
@@ -641,7 +729,7 @@ p { margin: 0; }
       h('header', { class: 'ed-intro' },
         h('h1', null, 'Your questions'),
         h('p', null, 'For each question, list every answer you will accept, rarest memory first. The top row scores 100 points and each row below it scores less.')),
-      list, addBlock(d), settingsBlock(d), S.pubOpen ? publishPanel() : null, saveBar());
+      list, addBlock(d), settingsBlock(d), lockBlock(d), S.pubOpen ? publishPanel() : null, saveBar());
   }
   function rerenderList() {
     const list = $('qlist'); if (!list) return;
@@ -845,10 +933,38 @@ p { margin: 0; }
     return det;
   }
 
+  function lockBlock(d) {
+    if (HOSTED) return null;
+    const box = h('section', { class: 'lockbox', 'aria-labelledby': 'lock-title' },
+      h('h2', { id: 'lock-title' }, 'Passphrase lock'),
+      h('p', { class: 'hint' }, 'With a passphrase, the questions file on the site is encrypted and the game asks for the passphrase before it starts. Capitals and extra spaces are ignored.'),
+      h('div', null,
+        h('label', { class: 'lab', for: 'set-pass' }, 'Passphrase'),
+        h('input', { id: 'set-pass', class: 'inp', type: 'text', maxlength: 100, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
+          placeholder: 'Leave empty for no lock', value: S.newPass,
+          oninput: (e) => { S.newPass = e.target.value; updateLockState(); touch(); } })),
+      h('div', null,
+        h('label', { class: 'lab', for: 'set-hint' }, 'Hint on the lock screen'),
+        h('input', { id: 'set-hint', class: 'inp', type: 'text', maxlength: 120, autocomplete: 'off',
+          placeholder: 'Optional. Anyone can read the hint.', value: d.hint || '',
+          oninput: (e) => { d.hint = e.target.value; touch(); } })),
+      h('p', { class: 'state', id: 'lock-state', role: 'status' }));
+    updateLockState(box.querySelector('#lock-state'));
+    return box;
+  }
+  function updateLockState(el) {
+    el = el || $('lock-state'); if (!el) return;
+    const p = normPass(S.newPass);
+    el.textContent = !p ? 'No lock: anyone with the address can read every question and answer.'
+      : !canCrypt() ? 'This browser cannot encrypt here. Open the site over https to publish with a lock.'
+      : p.length < 8 ? 'Locked, but this passphrase is short. A longer phrase is harder to guess.'
+      : 'Locked. Tell your partner the passphrase yourself. It is remembered in this browser and never stored on the site.';
+  }
+
   function saveBar() {
     return h('div', { class: 'savebar' },
       h('span', { class: 'status', id: 'save-status', role: 'status' }),
-      confirmBtn('Discard changes', 'Tap again to discard', 'link', () => { S.draft = clone(data); S.dirty = false; S.saveError = ''; ls.del(K_DRAFT); render(true); }),
+      confirmBtn('Discard changes', 'Tap again to discard', 'link', () => { S.draft = clone(data); S.newPass = S.pass; S.dirty = false; S.saveError = ''; ls.del(K_DRAFT); render(true); }),
       h('button', { type: 'button', class: 'btn sm', id: 'save-btn', onclick: save }, HOSTED ? 'Save' : 'Publish changes'));
   }
   function repoInfo() {
@@ -857,24 +973,40 @@ p { margin: 0; }
     const seg = location.pathname.split('/').filter(Boolean)[0];
     return { owner: m[1], repo: seg && !/\.html?$/i.test(seg) ? seg : m[1] + '.github.io' };
   }
+  let pubTimer = 0, pubSeq = 0, pubFile = null;
+  async function preparePub() {
+    const seq = ++pubSeq, copy = $('pub-copy'), note = $('pub-note');
+    if (!copy) return;
+    pubFile = null; copy.disabled = true; copy.textContent = 'Preparing\u2026';
+    const obj = clean(S.draft || data), p = normPass(S.newPass);
+    let text = null, err = '';
+    try { text = JSON.stringify(p ? await lockData(obj, p) : obj, null, 2) + '\n'; }
+    catch (e) { err = 'This browser cannot encrypt here. Open the site over https, or clear the passphrase.'; }
+    if (seq !== pubSeq || !$('pub-copy')) return;
+    pubFile = text; copy.textContent = 'Copy questions file'; copy.disabled = !text;
+    note.textContent = err || (p ? 'The file is encrypted with your passphrase.' : 'The file is not locked: anyone can read it.');
+  }
   function publishPanel() {
-    const text = () => JSON.stringify(clean(S.draft || data), null, 2) + '\n';
     const info = repoInfo();
     const box = h('textarea', { id: 'pub-box', class: 'inp copybox', readonly: true, hidden: true, rows: 8, 'aria-label': 'Questions file' });
-    const copy = h('button', { type: 'button', class: 'btn sm', id: 'pub-copy', onclick: async () => {
-      try { await navigator.clipboard.writeText(text()); copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy questions file'; }, 1800); }
-      catch (e) { box.value = text(); box.hidden = false; box.focus(); box.select(); }
-    } }, 'Copy questions file');
-    return h('section', { class: 'pub', id: 'pub-panel', 'aria-labelledby': 'pub-title' },
+    const copy = h('button', { type: 'button', class: 'btn sm', id: 'pub-copy', disabled: true, onclick: async () => {
+      if (!pubFile) return;
+      rememberPass(normPass(S.newPass));
+      try { await navigator.clipboard.writeText(pubFile); copy.textContent = 'Copied'; setTimeout(() => { if (pubFile) copy.textContent = 'Copy questions file'; }, 1800); }
+      catch (e) { box.value = pubFile; box.hidden = false; box.focus(); box.select(); }
+    } }, 'Preparing\u2026');
+    const panel = h('section', { class: 'pub', id: 'pub-panel', 'aria-labelledby': 'pub-title' },
       h('h2', { id: 'pub-title' }, 'Put your changes on the site'),
       h('ol', null,
-        h('li', null, copy, box),
+        h('li', null, copy, ' ', h('span', { class: 'hint', id: 'pub-note', role: 'status' }), box),
         info
           ? h('li', null, h('a', { href: 'https://github.com/' + info.owner + '/' + info.repo + '/edit/main/questions.json', target: '_blank', rel: 'noopener' }, 'Open questions.json on GitHub'),
               '. Select everything in the file, paste over it, and press Commit changes.')
           : h('li', null, 'Replace the contents of questions.json in the repository with what you copied, and commit.'),
         h('li', null, 'The site updates about a minute later. Reload this page to check.')),
       h('button', { type: 'button', class: 'link', onclick: () => { S.pubOpen = false; const p = $('pub-panel'); if (p) p.remove(); } }, 'Close'));
+    setTimeout(preparePub, 0);
+    return panel;
   }
   function updateSaveBar() {
     const st = $('save-status'); if (!st) return;
@@ -910,7 +1042,7 @@ p { margin: 0; }
       S.pubOpen = true;
       if (!$('pub-panel')) $('save-btn').parentNode.before(publishPanel());
       $('pub-panel').scrollIntoView({ block: 'center' });
-      $('pub-copy').focus();
+      $('pub-title').setAttribute('tabindex', '-1'); $('pub-title').focus();
       return;
     }
     S.saving = true; S.saveError = ''; updateSaveBar();
@@ -963,18 +1095,27 @@ p { margin: 0; }
     else if (interactive) { const f = $('guess') || $('next-btn'); if (f) f.focus(); }
   }
 
+  function shell(content) {
+    $('app').replaceChildren(
+      h('claude-header', { class: 'top', id: 'top' }, h('span', { class: 'brand', id: 'brand' }, 'Remember ', h('i', null, 'when'))),
+      h('main', { id: 'view' }, content));
+  }
   function start(hd) {
     hd = hd || {};
+    if (S.locked) { shell(lockCard(() => start(hd))); return; }
     const ui = hd.ui || ss.get(K_UI) || {};
     const p = hd.play || ls.get(K_PLAY);
     if (p && typeof p === 'object' && p.results && typeof p.results === 'object') {
       S.play = { started: !!p.started, results: p.results, showing: p.showing || null, cur: p.cur && Array.isArray(p.cur.misses) ? p.cur : null };
     }
     const sd = hd.draft ? { draft: hd.draft } : ls.get(K_DRAFT);
+    S.newPass = S.pass;
     if (sd && sd.draft && Array.isArray(sd.draft.questions) && !(sd.pending && (data.rev | 0) >= sd.pending)) {
-      S.draft = sd.draft; S.dirty = ser(S.draft) !== ser(data);
+      S.draft = sd.draft;
+      if (!HOSTED && typeof sd.pass === 'string') S.newPass = sd.pass;
+      S.dirty = isDirty();
     }
-    if (!S.dirty) { S.draft = null; ls.del(K_DRAFT); }
+    if (!S.dirty) { S.draft = null; S.newPass = S.pass; ls.del(K_DRAFT); }
     const hash = location.hash.slice(1);
     if (!HOSTED && hash === 'questions') ls.set(K_AUTHOR, 1);
     S.canEdit = ls.get(K_AUTHOR) === 1;
@@ -984,9 +1125,7 @@ p { margin: 0; }
     const wantEdit = S.view === 'edit';
     S.openQ = ui.openQ !== undefined ? ui.openQ : (data.questions[0] || {}).id || null;
 
-    $('app').replaceChildren(
-      h('claude-header', { class: 'top', id: 'top' }, h('span', { class: 'brand', id: 'brand' }, 'Remember ', h('i', null, 'when'))),
-      h('main', { id: 'view' }));
+    shell(null);
     render(false);
     if (ui.y) { window.scrollTo(0, ui.y); saveUi(); }
     S.booting = false;
