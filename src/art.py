@@ -128,15 +128,20 @@ def hero(seed, w=184, h=72):
                 c.dot(mx + x, my + y, '#ffe9ad')
     for dx, dy in ((-3, -2), (-2, -2), (2, 1), (3, 1), (2, 2), (-1, 3), (-4, 1)):
         c.dot(mx + dx, my + dy, '#eec873')
-    # far city, silhouetted against the glow; one taller block behind the two of us
+    # far city, silhouetted against the glow, with a gap behind the pair so they stand out against the light
+    g0, g1 = mid - 18, mid + 15
+    glow = {(gx, gy): c.px[(gx, gy)] for gx in range(g0, g1) for gy in range(40, base)}
     x = 0
     while x < w:
         bw = min(r.choice((7, 9, 11, 13)), w - x)
         top = base - r.randrange(8, 21)
         block(c, r, x, bw, top, base, '#1c0f38', ('#f6c85a', '#f6c85a', '#ff8fb5'), 0.16, '#2b1a52')
         x += bw
-    block(c, r, mid - 17, 34, base - 24, base, '#1c0f38', ('#f6c85a', '#f6c85a', '#ff8fb5'), 0.12, '#2b1a52')
-    c.rect(mid - 15, base - 19, 30, 19, '#1c0f38')   # no lit windows behind our heads
+    c.px.update(glow)
+    x = g0
+    for bw, bh in ((5, 5), (6, 8), (5, 4), (6, 6), (5, 9), (6, 5)):   # hazy blocks, further off
+        c.rect(x, base - bh, bw, bh, '#7a3182')
+        x += bw
     # the roof we are sitting on
     c.rect(0, base, w, 8, '#0d0719')
     c.rect(0, base, w, 1, '#4a2f80')
@@ -167,19 +172,15 @@ def hero(seed, w=184, h=72):
         if i % 6 == 3:
             c.dot(x, y + 1, cols[(i // 6) % 3])
             c.dot(x, y + 2, cols[(i // 6) % 3])
-    # the two of us, seen from behind
-    a = ['...hhhhh...', '..hhhhhhh..', '..hhhhhhh..', '..hhhhhhh..', '...hhhhh...', '....sss....', '.jjjjjjjjj.',
-         'jjjjjjjjjjj', 'jjjjjjjjjjj', 'jjjjjjjjjjj', 'jjjjjjjjjjj', 'jjjjjjjjjjj', 'jjjjjjjjjjj']
-    b = ['...........', '..ggggg....', '.ggggggg...', '.ggggggg...', '.ggggggg...', '.gggggggg..', '..ggggggg..',
-         '.kkgggggkk.', 'kkkkgggkkkk', 'kkkkkkkkkkk', 'kkkkkkkkkkk', 'kkkkkkkkkkk', 'kkkkkkkkkkk']
-    c.grid(mid - 12, base - 13, a, {'h': '#1a0f1f', 's': '#d99a6c', 'j': '#3f8fe0'})
-    c.grid(mid - 1, base - 13, b, {'g': '#f0a23c', 'k': '#ff5c93'})
-    c.rect(mid - 3, base - 5, 10, 2, '#3f8fe0')     # an arm round the other
-    c.rect(mid + 6, base - 5, 2, 2, '#d99a6c')      # a hand on a shoulder
-    c.rect(mid - 12, base - 6, 1, 6, '#2f6fb8')     # shade
-    c.rect(mid - 2, base - 3, 1, 3, '#2f6fb8')
-    c.rect(mid + 9, base - 4, 1, 4, '#c83a6f')
-    c.rect(mid + 2, base - 11, 1, 3, '#d98424')     # a strand of hair
+    # a bear and a panda, seen from behind, heads together
+    bear = ['.ff.....ff.', '.fffffffff.', 'fffffffffff', 'fffffffffff', 'fffffffffff', '.fffffffff.', '...sssss...',
+            '..fffffff..', '.fffffffff.', '.sffffffff.', 'sffftttffff', 'sffftttffff', 'sffffffffff']
+    panda = ['.kk.....kk.', '.kkwwwwwkk.', 'wwwwwwwwwww', 'wwwwwwwwwww', 'wwwwwwwwwww', '.wwwwwwwww.', '...vvvvv...',
+             '..kkkkkkk..', '.kkkkkkkkk.', '.kkwwwwwkk.', 'kkwwwwwwwkk', 'kkwwwwwwwkk', 'kkkwwwwwkkk']
+    c.grid(mid - 12, base - 13, bear, {'f': '#d39a5b', 's': '#a8733f', 't': '#f0c58c'})
+    c.grid(mid - 1, base - 13, panda, {'w': '#f7f1ff', 'v': '#cfc3e6', 'k': '#1a1026'})
+    c.rect(mid - 3, base - 4, 9, 2, '#d39a5b')      # an arm round the other
+    c.rect(mid + 5, base - 4, 2, 2, '#f0c58c')      # a paw on the far side
     return c
 
 
