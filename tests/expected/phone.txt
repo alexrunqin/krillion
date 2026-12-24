@@ -1,0 +1,2 @@
+header shown: false | prompt in view: true | input in view: true | prompt above feedback above input: true | scrollY 0
+errors []

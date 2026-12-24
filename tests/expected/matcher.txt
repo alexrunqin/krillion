@@ -1,0 +1,117 @@
+
+Name a song that's ours  [Don't Stop Me Now | Yellow | Golden hour]
+   i dont know                -> none
+   i don't know               -> none
+   not now                    -> none
+   yelow                      -> near:Yellow
+   golden                     -> near:Golden hour
+   stop                       -> near:Don't Stop Me Now
+   yellow!                    -> exact:Yellow
+
+Name a film we've seen in a cinema  [Star Wars | Past Lives | Dune]
+   star trek                  -> near:Star Wars
+   done                       -> near:Dune
+   pasta                      -> none
+   starwars                   -> exact:Star Wars
+   dune 2                     -> near:Dune
+   past life                  -> near:Past Lives
+
+Name a place we've eaten together  [Night market | Christmas market | Pizza Express | Pizza | Ichiran ramen | Tacos | The Crown pub | Fish and chips | Sky Bar | 7-Up float | Ice-skating cafe]
+   night market in taipei     -> near:Night market
+   the night market stall     -> near:Night market
+   pizza express soho         -> near:Pizza Express
+   pizza place                -> near:Pizza
+   market                     -> vague
+   markets                    -> vague
+   ramen place                -> near:Ichiran ramen
+   taco                       -> near:Tacos
+   taco truck                 -> near:Tacos
+   the pub                    -> near:The Crown pub
+   chip shop                  -> near:Fish and chips
+   the bar                    -> near:Sky Bar
+   sky bar rooftop            -> near:Sky Bar
+   7 up float                 -> exact:7-Up float
+   7up float                  -> exact:7-Up float
+   ice skating cafe           -> exact:Ice-skating cafe
+   skating                    -> near:Ice-skating cafe
+   burger king                -> none
+   a place                    -> none
+   eaten                      -> none
+
+Name a city we've stayed in  [Lisbon | Paris | Kyoto | Bali | LA | Tromsø | Łódź | Straße | 2019 | Café Crème]
+   Lisobn                     -> near:Lisbon
+   Pairs                      -> near:Paris
+   Kytoo                      -> near:Kyoto
+   Kyot                       -> near:Kyoto
+   Bari                       -> near:Bali
+   la                         -> exact:LA
+   l.a.                       -> exact:LA
+   tromso                     -> exact:Tromsø
+   lodz                       -> exact:Łódź
+   strasse                    -> exact:Straße
+   2018                       -> none
+   2019                       -> exact:2019
+   cafe creme                 -> exact:Café Crème
+
+Name a nickname  [パパ | Bug | ラーメン | 北京烤鸭 | เสือ | A-ha]
+   ババ                         -> none
+   パパ                         -> exact:パパ
+   ぱぱ                         -> exact:パパ
+   らーめん                       -> exact:ラーメン
+   北京                         -> near:北京烤鸭
+   烤鸭                         -> near:北京烤鸭
+   เสื้อ                      -> near:เสือ
+   เสือ                       -> exact:เสือ
+   bug                        -> exact:Bug
+   bugs                       -> near:Bug
+   bag                        -> none
+   aha                        -> exact:A-ha
+   a ha                       -> exact:A-ha
+
+Name something we do on Sundays  [Walking the dog | Car boot sale | Rock-climbing | French toast at Balthazar | Toast]
+   walk the dog               -> near:Walking the dog
+   dog walk                   -> near:Walking the dog
+   the dog                    -> near:Walking the dog
+   french toast               -> near:French toast at Balthazar
+   toast                      -> exact:Toast
+   rock climbing              -> exact:Rock-climbing
+   climbing                   -> near:Rock-climbing
+   boot sale                  -> near:Car boot sale
+   sundays                    -> none
+
+Name a film we have seen  [Spider-Man: No Way Home | Star Wars: A New Hope | Toy Story 3 | Dune]
+   spiderman                  -> near:Spider-Man: No Way Home
+   starwars                   -> near:Star Wars: A New Hope
+   spider man                 -> near:Spider-Man: No Way Home
+   toy story 2                -> near:Toy Story 3
+   toy story 3                -> exact:Toy Story 3
+   dune                       -> exact:Dune
+   dnue                       -> near:Dune
+   xxxxx                      -> none
+
+Name something we love doing  [Travelling | D&D night | The B&B in Whitby | M&S picnic | Hiking | Disneyland Paris]
+   travel                     -> near:Travelling
+   d&d                        -> near:D&D night
+   b&b                        -> near:The B&B in Whitby
+   bnb                        -> near:The B&B in Whitby
+   m&s                        -> near:M&S picnic
+   me and you                 -> none
+   disney land                -> near:Disneyland Paris
+   hike                       -> near:Hiking
+   rock n roll                -> none
+
+Name an emoji we overuse  [❤️ | 👍 | 🙏🏽 | 😂]
+   👍🏽                       -> exact:👍
+   🙏                         -> exact:🙏🏽
+   ☀️                         -> none
+   ❤                          -> exact:❤️
+   😂                         -> exact:😂
+   🇫🇮                       -> none
+
+Name a date  [1/12 | 11/2 | 14 Feb | 7:30pm]
+   11/2                       -> exact:11/2
+   1/12                       -> exact:1/12
+   112                        -> near:1/12
+   12 feb                     -> near:14 Feb
+   730pm                      -> near:7:30pm
+   14 feb                     -> exact:14 Feb

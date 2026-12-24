@@ -1,0 +1,43 @@
+home: ["7questions","25secs each","100max each"] | rounds: ["7 questions, out of 700","4 questions, out of 400"] | tabs 0
+focused input: guess | lead: Get ready | 4 on my list
+enter during lead-in: Got it. It goes in when the clock starts. | locks? 0
+live: seconds
+reject: “burger king” is not on my list. | chips: ["burger king"] | still focused: guess
+repeat: You already tried “Burger King!”. | chips: 1
+vague: Did you mean “Night market”? Press again to lock it in.
+near: Did you mean “Ichiran ramen”? Press again to lock it in.
+instant second enter locks? 0
+pre state: panel reveal | next disabled: true
+reveal: +40Good memory | punched: 3 | verdict: ["Ichiran ramen","Nice. That one's on the list.","You typed “ramen place”. Counted as Ichiran ramen."] | stub: Score 40 | strip: ["💛","","","","","",""]
+q2: +60Keeper | ["Lisbon","You kept that one. So did I.","You typed “PORTUGAL!”. Counted as Lisbon."] | stub Score 100
+q3 reload: clock carried on: true | draft kept: the bear | prompt: Name a show we've finished together
+q3 zero with match: +60Keeper | ["The Bear","You kept that one. So did I.","The clock ran out with “the bear” in the box, so it counts."]
+q4 near at zero is asked: ["Name a film we've seen in a cinema","Did you mean “Past Lives”?"] | stamp yet? 0
+q4 timeout: 0Time's up | ["The clock ran out.","2 answers were on the list. They stay sealed until the round is over."] | claims: ["titanic","past life"]
+q5 away: Time ran out while you were away | button: One more go
+q5 single answer: +100Only us
+q6 curry (5th of 6): +40Good memory
+q7 leeds (last): +10No-brainer | next label: See your results
+tally starts at: 0 / 700 | verdict hidden: hidden
+recap total: 310 / 700 | verdict: In the drawer | strip: 💛🧡🧡➖💘💛🤍
+recap rows: ["Name a place we've eaten togetherIchiran ramenGood memory +40Tried: burger king","Name a place we've visitedLisbonKeeper +60","Name a show we've finished togetherThe BearKeeper +60","Name a film we've seen in a cinemaTime ran out0Tried: titanic, past lifeYou say it happened: titanic","Name a nickname we've used for each otherBugOnly us +100Second go","Name something we've cooked togetherCurryGood memory +40","Name a city we've stayed inLeedsNo-brainer +10"]
+copied:
+Bubillion · Round 1 · 310/700 · In the drawer
+💛🧡🧡➖💘💛🤍
+1. Name a place we've eaten together: Ichiran ramen (Good memory, +40)
+   Typed: ramen place
+   Tried: burger king
+2. Name a place we've visited: Lisbon (Keeper, +60)
+   Typed: PORTUGAL!
+3. Name a show we've finished together: The Bear (Keeper, +60)
+4. Name a film we've seen in a cinema: time ran out
+   Tried: titanic; past life
+   Says it happened: titanic
+5. Name a nickname we've used for each other: Bug (Only us, +100) [second go]
+6. Name something we've cooked together: Curry (Good memory, +40)
+7. Name a city we've stayed in: Leeds (No-brainer, +10)
+could-have-said groups: 7 | sealed: 6
+q1 list: 100 Only usTap to reveal80 Front rowTrattoria Roma40 Good memoryIchiran ramen10 No-brainerMcDonalds
+overflow px: 0
+home after: ["Round 1310 / 700Results","Round 24 questions, out of 400Start"] | start label: Start round 2
+errors: []

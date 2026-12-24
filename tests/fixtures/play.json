@@ -1,0 +1,13 @@
+{"v":1,"intro":"Happy anniversary.","tries":3,"reveal":true,"questions":[
+{"id":"q1","prompt":"Name a place we've eaten together","answers":["Night market","Trattoria Roma","Ichiran ramen","McDonalds"]},
+{"id":"q2","prompt":"Name a place we've visited","answers":[{"text":"Kyoto","tier":6,"note":"The bamboo forest at 6am."},{"text":"Lisbon","tier":4,"alts":["Portugal","Lisboa"]},{"text":"The beach","tier":1}]},
+{"id":"q3","prompt":"Name a show we've finished together","answers":["Severance","The Bear","Bluey"]},
+{"id":"q4","prompt":"Name a film we've seen in a cinema","answers":["Dune","Past Lives"]},
+{"id":"q5","prompt":"Name a nickname we've used for each other","answers":["Bug"]},
+{"id":"q6","prompt":"Name something we've cooked together","answers":["Dumplings","Lasagne","Pancakes","Toast","Curry","Soup"]},
+{"id":"q7","prompt":"Name a city we've stayed in","answers":["Porto","Osaka","Leeds"]},
+{"id":"q8","prompt":"Name a song that's ours","answers":["Golden hour","Yellow"]},
+{"id":"q9","prompt":"Name a gift one of us gave the other","answers":["Film camera","Socks"]},
+{"id":"q10","prompt":"Name a game we've played","answers":["Catan","Uno"]},
+{"id":"q11","prompt":"Name a pet we've met","answers":["Mochi","Biscuit"]}
+]}

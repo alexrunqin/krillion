@@ -42,6 +42,7 @@ An answer that is not on the list scores 0, so the list should include the obvio
 - `src/`: what `index.html` is built from: the page head and styles (`head.html`), the script (`app.js`), the pixel art (`art.py`) and the typefaces (`fonts/`). After a change there, run `python3 src/build.py` to rebuild `index.html`.
 - `questions.json`: the questions and ranked answers the website serves.
 - `.nojekyll`: tells GitHub Pages to serve the files as they are.
+- `tests/`: browser tests for the game and the editor. `node tests/run.js` runs them against `index.html` on a temporary copy of the site, so the real `questions.json` is never touched. They need Node and Playwright with Chromium. After an intended change in behaviour or wording, `node tests/run.js --update` records the new expected output. `node tests/run.js --screens` photographs every screen.
 - `OFL.txt`: the licence of the three typefaces in `src/fonts/`, which are embedded in `index.html`.
 
 ## Look and credits

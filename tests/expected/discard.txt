@@ -1,0 +1,6 @@
+published has Porto: true
+after discard: ["McDonalds","Porto added"] | status: The site is up to date | panel open: 0
+pending card focus on: BODY
+still asking after stray keys: true
+yes locks: +40Good memory
+errors: []

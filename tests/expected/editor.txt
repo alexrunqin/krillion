@@ -1,0 +1,28 @@
+status: The site is up to date | dividers: ["Round 17 questions, out of 700","Round 24 questions, out of 400. 3 more make a full round"]
+q1 open tiers (by order): ["6a","5a","3a","1a"] | mode: Tiers follow the order: top of the list scores most. Change any tier to set them yourself.
+q1 hints: ["Short list. Add the obvious answers too: anything true that is not listed scores nothing."]
+after add: ["Night market","Trattoria Roma","Ichiran ramen","McDonalds","Corner cafe"] ["6a","5a","4a","3a","1a"] | dirty: Changes not on the site yet
+after alt-up: ["Night market","Trattoria Roma","Ichiran ramen","Corner cafe","McDonalds"] ["6a","5a","4a","3a","1a"]
+hand mode: ["Night market","Trattoria Roma","Ichiran ramen","Corner cafe","McDonalds"] ["6h","5h","4h","2h","1h"] | mode: Tiers are set by hand for this question.Rank by order again
+tier up on last: ["Night market","Trattoria Roma","Ichiran ramen","Corner cafe","McDonalds"] ["6h","5h","4h","2h","2h"]
+new row in hand mode: ["Night market","Rooftop bar","Trattoria Roma","Ichiran ramen","Corner cafe","McDonalds"] ["6h","5h","5h","4h","2h","2h"]
+after paste: ["Night market","Rooftop bar","Trattoria Roma","Ichiran ramen","Corner cafe","McDonalds","Taco truck","Sushi train","The canteen"] ["6h","5h","5h","4h","2h","2h","2h","2h","2h"]
+try exact alt: Locks in Night market: Only us, +100.
+try token: Asks “Did you mean Sushi train?” (Called it, +20 if they say yes).
+try none: Not on the list. It would cost them time and score nothing.
+after drag row 1 below row 5: ["Rooftop bar","Trattoria Roma","Ichiran ramen","Corner cafe","Night market","McDonalds","Taco truck","Sushi train","The canteen"] ["5h","5h","4h","2h","2h","2h","2h","2h","2h"]
+rank by order again: ["6a","5a","5a","4a","4a","4a","3a","3a","1a"] | Tiers follow the order: top of the list scores most. Change any tier to set them yourself.
+order drag last to top: ["Rooftop bar","Trattoria Roma","Ichiran ramen","Corner cafe","Night market","McDonalds","Taco truck","Sushi train","The canteen"] ["6a","5a","5a","4a","4a","4a","3a","3a","1a"]
+locked file keys: v,locked,kdf,cipher,iter,salt,iv,hint,data | leaks: false
+author after deploy: The site is up to date
+visitor facts: ["7questions","15secs each","100max each"]
+visitor reveal: +60Keeper ["Night market","You kept that one. So did I.","You typed “the stall”. Counted as Night market."] | note: ["You dropped the dumpling. I still laugh."] | clock used: 15?
+old draft: ["One","Two","","Three"] ["6","4","","1"] | status: Changes not on the site yet
+phone overflow px: 0
+published from old draft: { "v": 2, "intro": "old", "hint": "", "seconds": 25, "reveal": false, "questions": [ { "id": "x1", "prompt": "Name a thing", "answers": [ { "id": "a", "text": "One", "alts": "uno", "note": "" }, { "id": "b", "text": "Two", "alts": "", "note": "" }, { "id": "d", "text": "Three", "alts": "", "note": "" } ] } ] }
+hosted after-save edit status: Unsaved changes | save enabled: true
+hosted second save has it: true true
+hosted: lockbox 0 | status Saved | data: {"v":2,"intro":"","hint":"","seconds":25,"reveal":true,"questions":[{"id":"q1","prompt":"Name a place we've eaten together","answers":[{"id":"(new)","text":"Hosted answer","alts":"","note":"","tier":6},{"id":"(new)","text":"Second (fixed)","alts":"","note":"",
+republished loads; answers: ["Hosted answer","Second (fixed)","Third row"] ["6","5","5"]
+preview note: Preview. This is your own test run; your partner has their own.
+errors: []
